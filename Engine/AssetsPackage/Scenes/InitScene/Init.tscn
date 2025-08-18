@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3 uid="uid://cegx8hvgbxlg7"]
+
+[ext_resource type="Script" uid="uid://dgefu6uu00rmg" path="res://Scripts/Mono/Init.cs" id="1_1wbiw"]
+
+[node name="Init" type="Node"]
+script = ExtResource("1_1wbiw")
+
+[node name="Global" type="Node" parent="."]
+
+[node name="UI" type="Node" parent="Global"]
