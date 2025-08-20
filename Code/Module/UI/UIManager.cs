@@ -983,12 +983,11 @@ namespace HunDun
                 Log.Error($"UIManager InnerOpenWindow {target.PrefabPath} fail");
                 return;
             }
+            
+            go.Reparent(GetLayer(target.Layer).Control);
+            go.Name = target.Name;
 
-            var trans = go as Control;
-            GetLayer(target.Layer).Control.AddChild(trans);
-            trans.Name = target.Name;
-
-            view.SetTransform(trans);
+            view.SetTransform(go as Control);
             (view as IOnCreate)?.OnCreate();
             if (view is II18N i18n)
                 I18NManager.Instance.RegisterI18NEntity(i18n);
@@ -1004,7 +1003,7 @@ namespace HunDun
             if (uiTrans != null)
             {
                 var layer = GetLayer(target.Layer);
-                layer.Control.AddChild(uiTrans);
+                uiTrans.Reparent(layer.Control);
             }
 
             if (view is IOnWidthPaddingChange)

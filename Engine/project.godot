@@ -16,6 +16,11 @@ config/features=PackedStringArray("4.4", "C#", "GL Compatibility")
 config/icon="res://icon.svg"
 config/modules="code"
 
+[display]
+
+window/size/viewport_width=1366
+window/size/viewport_height=768
+
 [dotnet]
 
 project/assembly_name="Mono"

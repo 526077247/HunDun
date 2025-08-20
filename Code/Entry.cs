@@ -33,14 +33,16 @@ namespace HunDun
 			ManagerProvider.RegisterManager<I18NManager>();
 			ManagerProvider.RegisterManager<UIManager>();
 			// ManagerProvider.RegisterManager<UIMsgBoxManager>();
-			// ManagerProvider.RegisterManager<UIToastManager>();
+			ManagerProvider.RegisterManager<UIToastManager>();
 			//
 			// ManagerProvider.RegisterManager<CameraManager>();
 			// await CameraManager.Instance.LoadAsync();
-			// ManagerProvider.RegisterManager<SceneManager>();
+			ManagerProvider.RegisterManager<SceneManager>();
    //              
 			// ManagerProvider.RegisterManager<ServerConfigManager>();
 
+			
+			SceneManager.Instance.SwitchScene<LoginScene>().Coroutine();
 			await ETTask.CompletedTask;
 			Log.Info("StartAsync");
 		}

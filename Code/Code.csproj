@@ -50,7 +50,6 @@
   </ItemGroup>
   
   <ItemGroup>
-    <Folder Include="Game\" />
     <Folder Include="Module\Generate\Config\" />
   </ItemGroup>
 </Project>

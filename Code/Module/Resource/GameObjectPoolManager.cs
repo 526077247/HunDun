@@ -68,10 +68,16 @@ namespace HunDun
             instPathCache = new Dictionary<Node, string>();
             persistentPathCache = new HashSet<string>();
             detailGoChildrenCount = new Dictionary<string, Dictionary<string, int>>();
-
-            cacheTransRoot = new Node();
-            cacheTransRoot.Name = "GameObjectCacheRoot";
-            HunDun.Init.Instance.AddChild(cacheTransRoot);
+            
+            var global = HunDun.Init.Instance.GetNode("Global");
+            var go = global.FindChild("GameObjectCacheRoot");
+            if (go == null)
+            {
+	            go = new Node();
+	            go.Name = "GameObjectCacheRoot";
+	            global.AddChild(go);
+            }
+            cacheTransRoot = go;
 
             goPool.SetPopCallback((path, pooledGo) =>
             {
@@ -225,7 +231,7 @@ namespace HunDun
 			if (!isClear)
 			{
 				CheckRecycleInstIsDirty(path, inst, null);
-				cacheTransRoot.AddChild(inst);
+				inst.Reparent(cacheTransRoot);
 				inst.SetVisible(false);
 				if (!instCache.ContainsKey(path))
 				{
@@ -450,11 +456,6 @@ namespace HunDun
 			if (string.IsNullOrEmpty(path))
 			{
 				Log.Error("path err :\"" + path + "\"");
-				return false;
-			}
-			if (!path.EndsWith(".prefab"))
-			{
-				Log.Error("GameObject must be prefab : \"" + path + "\"");
 				return false;
 			}
 

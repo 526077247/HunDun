@@ -19,6 +19,7 @@ namespace HunDun
         public void Init()
         {
             Instance = this;
+            I18NBridge.Instance.GetValueByKey = I18NGetText;
             var lang = CacheManager.Instance.GetInt(CacheKeys.CurLangType, -1);
             if (lang < 0)
             {
@@ -159,6 +160,7 @@ namespace HunDun
                 this.i18nTextKeyDic.Add(item.Id, item.Value);
             }
             
+            I18NBridge.Instance.OnLanguageChangeEvt?.Invoke();
             OnLanguageChangeEvt?.Invoke();
         }
 

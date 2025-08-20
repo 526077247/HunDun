@@ -9,13 +9,11 @@ namespace HunDun
         public static ResourcesManager Instance { get; private set; }
         
         private HashSet<string> loadingOp;
-        private HashSet<Resource> cachedAssetOperationHandles;
         private HashSet<Resource> persistentAssetOperationHandles;
         public void Init()
         {
             Instance = this;
             loadingOp = new HashSet<string>();
-            cachedAssetOperationHandles = new HashSet<Resource>();
             persistentAssetOperationHandles = new HashSet<Resource>();
         }
 
@@ -52,12 +50,13 @@ namespace HunDun
                 res.SetResult(null);
                 return null;
             }
-            
+
+            if (!path.StartsWith("AssetsPackage")) path = "AssetsPackage/" + path;
             var op = ResourceLoader.LoadThreadedRequest(path);
             if (op != Error.Ok)
             {
                 Log.Error("加载资源失败！" + path);
-                return default;
+                return null;
             }
             loadingOp.Add(path);
             while (ResourceLoader.LoadThreadedGetStatus(path) == ResourceLoader.ThreadLoadStatus.InProgress)
@@ -71,8 +70,6 @@ namespace HunDun
                 var obj = ResourceLoader.LoadThreadedGet(path);
                 if(isPersistent)
                     persistentAssetOperationHandles.Add(obj);
-                else
-                    cachedAssetOperationHandles.Add(obj);
                 return obj as T;
             }
             
@@ -85,35 +82,15 @@ namespace HunDun
         /// <param name="pooledGo"></param>
         public void ReleaseAsset(Resource pooledGo)
         {
-            cachedAssetOperationHandles.Remove(pooledGo);
             persistentAssetOperationHandles.Remove(pooledGo);
         }
-
-        /// <summary>
-        /// 清理所有load出来的非持久资源
-        /// </summary>
-        /// <param name="ignoreClearAssets">不需要清除的</param>
-        public void CleanUp(List<Resource> ignoreClearAssets = null)
-        {
-            HashSetComponent<Resource> ignore = HashSetComponent<Resource>.Create();
-            if (ignoreClearAssets != null)
-            {
-                for (int i = 0; i < ignoreClearAssets.Count; i++)
-                {
-                    ignore.Add(ignoreClearAssets[i]);
-                }
-            }
-            cachedAssetOperationHandles.IntersectWith(ignore);
-            ignore.Dispose();
-        }
+        
         
         /// <summary>
         /// 清理所有load出来的资源
         /// </summary>
         public void ClearAssetsCache()
         {
-            cachedAssetOperationHandles.Clear();
-            
             persistentAssetOperationHandles.Clear();
         }
     }

@@ -8,3 +8,5 @@ script = ExtResource("1_1wbiw")
 [node name="Global" type="Node" parent="."]
 
 [node name="UI" type="Node" parent="Global"]
+
+[node name="GameObjectCacheRoot" type="Node" parent="Global"]

@@ -1,0 +1,54 @@
+[gd_scene load_steps=4 format=3 uid="uid://byxuiyua7tv3l"]
+
+[ext_resource type="Script" uid="uid://dptj8g2cvhwor" path="res://Scripts/Mono/Module/UI/CopyGameObject.cs" id="1_igled"]
+[ext_resource type="Texture2D" uid="uid://bvohmk2v622ap" path="res://AssetsPackage/UI/UICommon/Atlas/whiteblock.png" id="2_cpgma"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_cpgma"]
+bg_color = Color(1, 1, 1, 1)
+
+[node name="UIMenu" type="VBoxContainer"]
+custom_minimum_size = Vector2(100, 0)
+anchors_preset = 9
+anchor_bottom = 1.0
+grow_vertical = 2
+script = ExtResource("1_igled")
+metadata/item = NodePath("UIMenuItem")
+
+[node name="UIMenuItem" type="Button" parent="."]
+custom_minimum_size = Vector2(100, 100)
+layout_mode = 2
+localize_numeral_system = false
+theme_override_styles/normal = SubResource("StyleBoxFlat_cpgma")
+
+[node name="TabFocus" type="TextureRect" parent="UIMenuItem"]
+modulate = Color(1, 0.690196, 0.509804, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+localize_numeral_system = false
+mouse_filter = 2
+texture = ExtResource("2_cpgma")
+
+[node name="Content" type="Control" parent="UIMenuItem"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Text" type="Label" parent="UIMenuItem/Content"]
+modulate = Color(0, 0, 0, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "New Text"
+horizontal_alignment = 1
+vertical_alignment = 1

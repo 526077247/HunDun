@@ -31,6 +31,7 @@ namespace HunDun
                 go.SetAnchor(Side.Top,0);
                 go.SetAnchor(Side.Bottom, 1);
                 go.SetAnchor(Side.Right, 1);
+                go.MouseFilter = Control.MouseFilterEnum.Ignore;
                 node.AddChild(go);
                 UILayer newLayer =
                     ManagerProvider.RegisterManager<UILayer, UILayerNames, Control>(layer, go, layer.ToString());

@@ -40,21 +40,13 @@ namespace HunDun
                 var pTrans = this.GetParentTransform();
                 if (pTrans != null)
                 {
-                    if (pTrans.HasMeta(path))
+                    if (string.IsNullOrEmpty(path))
                     {
-                        transform = pTrans.GetMeta(path).As<Control>();
+                        this.transform = pTrans;
                     }
-                   
-
-                    if (this.transform == null)
+                    else
                     {
                         this.transform = pTrans.GetNode<Control>(path);
-#if TOOLS
-                        if (transform != null && !string.IsNullOrEmpty(path))
-                        {
-                            pTrans.SetMeta(path, transform);
-                        }
-#endif
                     }
                 }
                 if (this.transform == null)
