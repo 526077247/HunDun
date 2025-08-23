@@ -12,7 +12,7 @@ anchors_preset = 9
 anchor_bottom = 1.0
 grow_vertical = 2
 script = ExtResource("1_igled")
-metadata/item = NodePath("UIMenuItem")
+metadata/Item = NodePath("UIMenuItem")
 
 [node name="UIMenuItem" type="Button" parent="."]
 custom_minimum_size = Vector2(100, 100)
@@ -21,7 +21,7 @@ localize_numeral_system = false
 theme_override_styles/normal = SubResource("StyleBoxFlat_cpgma")
 
 [node name="TabFocus" type="TextureRect" parent="UIMenuItem"]
-modulate = Color(1, 0.690196, 0.509804, 1)
+modulate = Color(1, 0.505882, 0.505882, 1)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -42,7 +42,6 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Text" type="Label" parent="UIMenuItem/Content"]
-modulate = Color(0, 0, 0, 1)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -52,3 +51,4 @@ grow_vertical = 2
 text = "New Text"
 horizontal_alignment = 1
 vertical_alignment = 1
+autowrap_mode = 3

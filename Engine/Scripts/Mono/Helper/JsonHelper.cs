@@ -4,7 +4,10 @@ namespace HunDun
 {
     public static class JsonHelper
     {
-       
+        static JsonHelper()
+        {
+            LitJson.GodotTypeBindings.Register();
+        }
         public static string ToJson<T>(T message)
         {
             return LitJson.JsonMapper.ToJson(message);

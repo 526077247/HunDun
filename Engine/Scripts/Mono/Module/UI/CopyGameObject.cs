@@ -12,23 +12,19 @@ namespace HunDun
         List<Node> itemViewList = new List<Node>();
         private Node item;//要复制的物体
         private PackedScene prefab;//要复制的预制体
-        public override void _EnterTree()
-        {
-            base._EnterTree();
-            var path = GetMeta("item").As<NodePath>();
-            if (!string.IsNullOrEmpty(path))
-            {
-                item = FindChild(path);
-            }
-            if (item == null)
-            {
-                prefab = GetMeta("item").As<PackedScene>();
-            }
-        }
 
         public override void _Ready()
         {
             base._Ready();
+            var path = GetMeta("Item").As<NodePath>();
+            if (!string.IsNullOrEmpty(path))
+            {
+                item = GetNode(path);
+            }
+            if (item == null)
+            {
+                prefab = GetMeta("Item").As<PackedScene>();
+            }
             if (item?.GetParent() == this)
             {
                 this.startSiblingIndex = item.GetIndex();

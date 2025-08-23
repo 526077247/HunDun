@@ -9,11 +9,6 @@ namespace HunDun.LitJson
     /// </summary>
     public static class GodotTypeBindings
     {
-        static GodotTypeBindings()
-        {
-            Register();
-        }
-
         public static void Register()
         {
             // 注册Type类型的Exporter
