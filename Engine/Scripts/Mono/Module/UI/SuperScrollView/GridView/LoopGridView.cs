@@ -171,32 +171,39 @@ namespace SuperScrollView
          public override void _Ready()
          {
              base._Ready();
-             var items = GetMeta("Items").AsGodotArray();
-             for (int i = 0; i < items.Count; i++)
+             if (HasMeta("Items"))
              {
-                 var prefab = items[i].As<PackedScene>();
-                 if (prefab != null)
+                 var items = GetMeta("Items").AsGodotArray();
+                 for (int i = 0; i < items.Count; i++)
                  {
-                     mItemPrefabDataList.Add(new GridViewItemPrefabConfData(){ mItemPrefab = prefab});
-                 }
-                 else
-                 {
-                     var path = items[i].As<NodePath>();
-                     if (!string.IsNullOrEmpty(path))
+                     var prefab = items[i].As<PackedScene>();
+                     if (prefab != null)
                      {
-                         var child = GetNode<Control>(path);
-                         if (child != null)
+                         mItemPrefabDataList.Add(new GridViewItemPrefabConfData() {mItemPrefab = prefab});
+                     }
+                     else
+                     {
+                         var path = items[i].As<NodePath>();
+                         if (!string.IsNullOrEmpty(path))
                          {
-                             mItemPrefabDataList.Add(new GridViewItemPrefabConfData(){ mItemChild = child});
-                         }
-                         else
-                         {
-                             GD.PushError(path +" not Control");
+                             var child = GetNode<Control>(path);
+                             if (child != null)
+                             {
+                                 mItemPrefabDataList.Add(new GridViewItemPrefabConfData() {mItemChild = child});
+                             }
+                             else
+                             {
+                                 GD.PushError(path + " not Control");
+                             }
                          }
                      }
                  }
              }
-            
+             else
+             {
+                 GD.PushError("Items not found");
+             }
+
              if (HasMeta("ItemSize"))
              {
                  mItemSize = GetMeta("ItemSize").AsVector2();

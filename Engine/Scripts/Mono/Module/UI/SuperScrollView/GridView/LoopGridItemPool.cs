@@ -15,10 +15,7 @@ namespace SuperScrollView
         List<LoopGridViewItem> mPooledItemList = new List<LoopGridViewItem>();
         static int mCurItemIdCount = 0;
         Control mItemParent = null;
-        public GridItemPool()
-        {
-
-        }
+        
         public void Init(PackedScene prefabObj, int createCount, Control parent)
         {
             mPrefabObj = prefabObj;
@@ -133,6 +130,7 @@ namespace SuperScrollView
             go.SetScale(Vector2.One);
             go.SetRotation(0);
             go.SetPosition(Vector2.One);
+            go.Name = mPrefabName;
             go.ItemPrefabName = mPrefabName;
             return go;
         }

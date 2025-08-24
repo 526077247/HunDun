@@ -14,7 +14,7 @@ namespace HunDun
 		public UIMenu Menu;
 
 		public UILoopGridView LoopGridView;
-		// public UILoopListView2 LoopListView2;
+		public UILoopListView2 LoopListView2;
 		public UIEmptyView Welcome;
 
 		public int CurId;
@@ -26,7 +26,7 @@ namespace HunDun
 		{
 			{1, "欢迎"},
 			{2, "网格列表"},
-			{3, "无限循环滚动列表"},
+			{3, "滚动列表"},
 		};
 		#region override
 		public void OnCreate()
@@ -36,8 +36,8 @@ namespace HunDun
 			Menu = AddComponent<UIMenu>("UIMenu");
 			this.LoopGridView = this.AddComponent<UILoopGridView>("ScrollList/LoopGrid");
 			this.LoopGridView.InitGridView(0,OnGetGridItemByIndex);
-			// this.LoopListView2 = this.AddComponent<UILoopListView2>("ScrollList/LoopList");
-			// this.LoopListView2.InitListView(0,OnGetListItemByIndex);
+			this.LoopListView2 = this.AddComponent<UILoopListView2>("ScrollList/LoopList");
+			this.LoopListView2.InitListView(0,OnGetListItemByIndex);
 			Welcome = this.AddComponent<UIEmptyView>("ScrollList/Welcome");
 			//模拟读配置
 			List<MenuPara> paras = new List<MenuPara>();
@@ -98,22 +98,22 @@ namespace HunDun
 			return item;
 		}
 		
-		// public LoopListViewItem2 OnGetListItemByIndex(LoopListView2 listView, int index)
-		// {
-		// 	LoopListViewItem2 item = listView.NewListViewItem("DateItem");
-		// 	DateItem dateItem;
-		// 	if (!item.IsInitHandlerCalled)
-		// 	{
-		// 		item.IsInitHandlerCalled = true;
-		// 		dateItem = this.LoopListView2.AddItemViewComponent<DateItem>(item);
-		// 	}
-		// 	else
-		// 	{
-		// 		dateItem = this.LoopListView2.GetUIItemView<DateItem>(item);
-		// 	}
-		// 	dateItem.SetData(index);
-		// 	return item;
-		// }
+		public LoopListViewItem2 OnGetListItemByIndex(LoopListView2 listView, int index)
+		{
+			LoopListViewItem2 item = listView.NewListViewItem("DateItem");
+			DateItem dateItem;
+			if (!item.IsInitHandlerCalled)
+			{
+				item.IsInitHandlerCalled = true;
+				dateItem = this.LoopListView2.AddItemViewComponent<DateItem>(item);
+			}
+			else
+			{
+				dateItem = this.LoopListView2.GetUIItemView<DateItem>(item);
+			}
+			dateItem.SetData(index);
+			return item;
+		}
 		#endregion
 
 		public void RefreshItemSpaceShow()
@@ -125,12 +125,12 @@ namespace HunDun
 				case 1:
 					this.Welcome.SetActive(true);
 					this.LoopGridView.SetActive(false);
-					// this.LoopListView2.SetActive(false);
+					this.LoopListView2.SetActive(false);
 					break;
 				case 2:
 					this.Welcome.SetActive(false);
 					this.LoopGridView.SetActive(true);
-					// this.LoopListView2.SetActive(false);
+					this.LoopListView2.SetActive(false);
 					DateTime dtNow = DateTime.Now;     
 					FirstDay = DateTime.Now.AddDays(1 - DateTime.Now.Day).Date;
 					TotalDay = DateTime.DaysInMonth(dtNow.Year ,dtNow.Month)+(int) FirstDay.DayOfWeek;
@@ -140,14 +140,14 @@ namespace HunDun
 				case 3:
 					this.Welcome.SetActive(false);
 					this.LoopGridView.SetActive(false);
-					// this.LoopListView2.SetActive(true);
-					// this.LoopListView2.SetListItemCount(-1);
-					// this.LoopListView2.RefreshAllShownItem();
+					this.LoopListView2.SetActive(true);
+					this.LoopListView2.SetListItemCount(1000);
+					this.LoopListView2.RefreshAllShownItem();
 					break;
 				default:
 					this.Welcome.SetActive(false);
 					this.LoopGridView.SetActive(false);
-					// this.LoopListView2.SetActive(false);
+					this.LoopListView2.SetActive(false);
 					break;
 			}
 		}

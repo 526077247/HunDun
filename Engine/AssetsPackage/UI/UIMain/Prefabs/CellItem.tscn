@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3 uid="uid://xwrswes40x8r"]
+
+[ext_resource type="Texture2D" uid="uid://bvohmk2v622ap" path="res://AssetsPackage/UI/UICommon/Atlas/whiteblock.png" id="1_dhelx"]
+[ext_resource type="Script" uid="uid://0anw8ea6et21" path="res://Scripts/Mono/Module/UI/SuperScrollView/GridView/LoopGridViewItem.cs" id="2_vft24"]
+
+[node name="CellItem" type="TextureRect"]
+modulate = Color(0.831373, 0.796078, 0.796078, 1)
+offset_right = 150.0
+offset_bottom = 150.0
+texture = ExtResource("1_dhelx")
+script = ExtResource("2_vft24")
+
+[node name="Text" type="Label" parent="."]
+modulate = Color(1, 0.184314, 0.184314, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1

@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3 uid="uid://3262srsxm4tw"]
+[gd_scene load_steps=7 format=3 uid="uid://3262srsxm4tw"]
 
 [ext_resource type="PackedScene" uid="uid://byxuiyua7tv3l" path="res://AssetsPackage/UI/UICommon/Prefabs/UIMenu.tscn" id="1_xgkay"]
 [ext_resource type="Script" uid="uid://bnm2dgpcf7gn8" path="res://Scripts/Mono/Module/UI/SuperScrollView/GridView/LoopGridView.cs" id="2_fn4it"]
-[ext_resource type="Texture2D" uid="uid://bvohmk2v622ap" path="res://AssetsPackage/UI/UICommon/Atlas/whiteblock.png" id="3_fn4it"]
+[ext_resource type="PackedScene" uid="uid://xwrswes40x8r" path="res://AssetsPackage/UI/UIMain/Prefabs/CellItem.tscn" id="3_eroua"]
 [ext_resource type="Script" uid="uid://0anw8ea6et21" path="res://Scripts/Mono/Module/UI/SuperScrollView/GridView/LoopGridViewItem.cs" id="4_4gbhn"]
+[ext_resource type="Script" uid="uid://cser2rur7uvqg" path="res://Scripts/Mono/Module/UI/SuperScrollView/ListView/LoopListView2.cs" id="5_qp7wa"]
+[ext_resource type="PackedScene" uid="uid://dk8rxpodk4lew" path="res://AssetsPackage/UI/UIMain/Prefabs/DateItem.tscn" id="6_eroua"]
 
 [node name="UiMainView" type="Control"]
 layout_mode = 3
@@ -79,27 +81,11 @@ metadata/FixedRowOrColumnCount = 7
 metadata/GridItemArrangeType = 0
 
 [node name="Content" type="Control" parent="ScrollList/LoopGrid"]
-custom_minimum_size = Vector2(1266, 568)
+custom_minimum_size = Vector2(1266, 668)
 layout_mode = 2
 
-[node name="CellItem" type="TextureRect" parent="ScrollList/LoopGrid/Content"]
-modulate = Color(0.831373, 0.796078, 0.796078, 1)
-layout_mode = 1
-offset_right = 150.0
-offset_bottom = 150.0
-texture = ExtResource("3_fn4it")
-script = ExtResource("4_4gbhn")
-
-[node name="Text" type="Label" parent="ScrollList/LoopGrid/Content/CellItem"]
-modulate = Color(1, 0.184314, 0.184314, 1)
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-horizontal_alignment = 1
-vertical_alignment = 1
+[node name="CellItem" parent="ScrollList/LoopGrid/Content" instance=ExtResource("3_eroua")]
+layout_mode = 0
 
 [node name="EmptyItem" type="Control" parent="ScrollList/LoopGrid/Content"]
 custom_minimum_size = Vector2(100, 100)
@@ -107,3 +93,21 @@ anchors_preset = 0
 offset_right = 150.0
 offset_bottom = 150.0
 script = ExtResource("4_4gbhn")
+
+[node name="LoopList" type="ScrollContainer" parent="ScrollList"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
+script = ExtResource("5_qp7wa")
+metadata/Items = [NodePath("Control/DateItem")]
+
+[node name="Control" type="Control" parent="ScrollList/LoopList"]
+custom_minimum_size = Vector2(1266, 668)
+layout_mode = 2
+
+[node name="DateItem" parent="ScrollList/LoopList/Control" instance=ExtResource("6_eroua")]
