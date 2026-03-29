@@ -35,6 +35,10 @@ namespace HunDun
         /// </summary>
         public UIBaseView View;
 
+        /// <summary>
+        /// 是否消息盒子
+        /// </summary>
+        public bool IsBox;
         public static UIWindow Create()
         {
             return ObjectPool.Instance.Fetch<UIWindow>();
@@ -48,6 +52,7 @@ namespace HunDun
             PrefabPath = null;
             Layer = UILayerNames.BackgroundLayer;
             View = null;
+            IsBox = false;
             ObjectPool.Instance.Recycle(this);
         }
     }

@@ -17,7 +17,8 @@ namespace HunDun
 
         private Dictionary<string, UIWindow> windows; //所有存活的窗体  {uiName:window}
         private Dictionary<UILayerNames, LinkedList<string>> windowStack; //窗口记录队列
-
+        
+        private Dictionary<UIBaseView, UIWindow> boxes; //所有存活的消息盒子  {instance:window}
         public float ScreenSizeFlag
         {
             get
@@ -31,16 +32,18 @@ namespace HunDun
         }
         public float WidthPadding { get; private set; }
 
+        private int boxCount;
         #region override
 
         public void Init()
         {
             var safeArea = DisplayServer.GetDisplaySafeArea();
             WidthPadding = safeArea.Position.X;
-
+            boxCount = 0;
             Instance = this;
             windows = new Dictionary<string, UIWindow>();
             windowStack = new Dictionary<UILayerNames, LinkedList<string>>();
+            boxes = new Dictionary<UIBaseView, UIWindow>();
             InitLayer();
             // Messager.Instance.AddListener<int, int>(0, MessageId.OnKeyInput, OnKeyInput);
         }
@@ -222,12 +225,16 @@ namespace HunDun
         public async ETTask<UIBaseView> OpenWindow(string fullname, string path,
             UILayerNames layerName = UILayerNames.NormalLayer)
         {
-            string uiName = fullname;
-            var target = GetWindow(uiName);
+            if (!fullname.Contains("."))
+            {
+                fullname = GetType().Namespace + "." + fullname;
+            }
+            var type = GetType().Assembly.GetType(fullname);
+            var target = GetWindow(type.Name);
             if (target == null)
             {
-                target = InitWindow(fullname, path, layerName);
-                windows[uiName] = target;
+                target = InitWindow(type, path, layerName);
+                windows[target.Name] = target;
             }
 
             target.Layer = layerName;
@@ -236,26 +243,30 @@ namespace HunDun
         }
 
         /// <summary>
-        /// 打开窗口 对应 <see cref="IOnCreate"/>
+        /// 打开窗口 对应 <see cref="IOnCreate{P1}"/>
         /// </summary>
         /// <param name="fullname">类名</param>
         /// <param name="path">预制体路径</param>
-        /// <param name="para">参数</param>
+        /// <param name="p1">参数1</param>
         /// <param name="layerName">UI层级</param>
         /// <returns></returns>
-        public async ETTask<UIBaseView> OpenWindow(string fullname, string path, object[] para,
+        public async ETTask<UIBaseView> OpenWindow(string fullname, string path, object[] p1,
             UILayerNames layerName = UILayerNames.NormalLayer)
         {
-            string uiName = fullname;
-            var target = GetWindow(uiName);
+            if (!fullname.Contains("."))
+            {
+                fullname = GetType().Namespace + "." + fullname;
+            }
+            var type = GetType().Assembly.GetType(fullname);
+            var target = GetWindow(type.Name);
             if (target == null)
             {
-                target = InitWindow(fullname, path, layerName);
-                windows[uiName] = target;
+                target = InitWindow(type, path, layerName);
+                windows[target.Name] = target;
             }
 
             target.Layer = layerName;
-            return await InnerOpenWindow(target, para);
+            return await InnerOpenWindow(target, p1);
 
         }
 
@@ -265,16 +276,21 @@ namespace HunDun
         /// <param name="fullname">类名</param>
         /// <param name="path">预制体路径</param>
         /// <param name="layerName">UI层级</param>
+        /// <typeparam name="P1">参数1</typeparam>
         /// <returns></returns>
         public async ETTask<UIBaseView> OpenWindow<P1>(string fullname, string path, P1 p1,
             UILayerNames layerName = UILayerNames.NormalLayer)
         {
-            string uiName = fullname;
-            var target = GetWindow(uiName);
+            if (!fullname.Contains("."))
+            {
+                fullname = GetType().Namespace + "." + fullname;
+            }
+            var type = GetType().Assembly.GetType(fullname);
+            var target = GetWindow(type.Name);
             if (target == null)
             {
-                target = InitWindow(fullname, path, layerName);
-                windows[uiName] = target;
+                target = InitWindow(type, path, layerName);
+                windows[target.Name] = target;
             }
 
             target.Layer = layerName;
@@ -511,6 +527,170 @@ namespace HunDun
         }
 
         /// <summary>
+        /// <para>打开消息盒子 对应 <see cref="IOnCreate"/></para>
+        /// <para>和OpenWindow区别:</para>
+        /// <para>1.Window是单例，MsgBox支持多例</para>
+        /// <para>2.MsgBox关闭后会立即销毁</para>
+        /// </summary>
+        /// <param name="path">预制体路径</param>
+        /// <param name="layerName">UI层级</param>
+        /// <param name="during">持续时间 小于0表示无限</param>
+        /// <typeparam name="T">要打开的窗口</typeparam>
+        /// <returns></returns>
+        public async ETTask<T> OpenBox<T>(string path,
+            UILayerNames layerName = UILayerNames.TipLayer, int during = -1) where T : UIBaseView, IOnCreate
+        {
+            var target = InitWindow<T>(path, layerName);
+            target.IsBox = true;
+            target.Layer = layerName;
+            boxCount++;
+            var timeNow = TimerManager.Instance.GetTimeNow(); 
+            var res = await InnerOpenWindow<T>(target);
+            boxes[res] = target;
+            if (during > 0)
+            {
+               await CloseBoxTillTime(res, timeNow + during);
+            }
+            return res;
+        }
+        
+        /// <summary>
+        /// <para>打开消息盒子 对应 <see cref="IOnCreate{P1}"/></para>
+        /// <para>和OpenWindow区别:</para>
+        /// <para>1.Window是单例，MsgBox支持多例</para>
+        /// <para>2.MsgBox关闭后会立即销毁</para>
+        /// </summary>
+        /// <param name="path">预制体路径</param>
+        /// <param name="p1"></param>
+        /// <param name="layerName">UI层级</param>
+        /// <param name="during">持续时间 小于0表示无限</param>
+        /// <typeparam name="T">要打开的窗口</typeparam>
+        /// <typeparam name="P1"></typeparam>
+        /// <returns></returns>
+        public async ETTask<T> OpenBox<T, P1>(string path, P1 p1,
+            UILayerNames layerName = UILayerNames.TipLayer, int during = -1)
+            where T : UIBaseView, IOnCreate, IOnEnable<P1>
+        {
+            var target = InitWindow<T>(path, layerName);
+            target.IsBox = true;
+            target.Layer = layerName;
+            boxCount++;
+            var timeNow = TimerManager.Instance.GetTimeNow(); 
+            var res = await InnerOpenWindow<T, P1>(target, p1);
+            boxes[res] = target;
+            if (during > 0)
+            {
+                await CloseBoxTillTime(res, timeNow + during);
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// <para>打开消息盒子 对应 <see cref="IOnCreate{P1,P2}"/></para>
+        /// <para>和OpenWindow区别:</para>
+        /// <para>1.Window是单例，MsgBox支持多例</para>
+        /// <para>2.MsgBox关闭后会立即销毁</para>
+        /// </summary>
+        /// <param name="path">预制体路径</param>
+        /// <param name="p1"></param>
+        /// <param name="p2"></param>
+        /// <param name="layerName">UI层级</param>
+        /// <param name="during">持续时间 小于0表示无限</param>
+        /// <typeparam name="T">要打开的窗口</typeparam>
+        /// <typeparam name="P1"></typeparam>
+        /// <typeparam name="P2"></typeparam>
+        /// <returns></returns>
+        public async ETTask<T> OpenBox<T, P1, P2>(string path, P1 p1, P2 p2,
+            UILayerNames layerName = UILayerNames.TipLayer, int during = -1)
+            where T : UIBaseView, IOnCreate, IOnEnable<P1, P2>
+        {
+            var target = InitWindow<T>(path, layerName);
+            target.IsBox = true;
+            target.Layer = layerName;
+            boxCount++;
+            var timeNow = TimerManager.Instance.GetTimeNow(); 
+            var res = await InnerOpenWindow<T, P1, P2>(target, p1, p2);
+            boxes[res] = target;
+            if (during > 0)
+            {
+               await CloseBoxTillTime(res, timeNow + during);
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// <para>打开消息盒子 对应 <see cref="IOnCreate{P1,P2,P3}"/></para>
+        /// <para>和OpenWindow区别:</para>
+        /// <para>1.Window是单例，MsgBox支持多例</para>
+        /// <para>2.MsgBox关闭后会立即销毁</para>
+        /// </summary>
+        /// <param name="path">预制体路径</param>
+        /// <param name="p1"></param>
+        /// <param name="p2"></param>
+        /// <param name="p3"></param>
+        /// <param name="layerName">UI层级</param>
+        /// <param name="during">持续时间 小于0表示无限</param>
+        /// <typeparam name="T">要打开的窗口</typeparam>
+        /// <typeparam name="P1"></typeparam>
+        /// <typeparam name="P2"></typeparam>
+        /// <typeparam name="P3"></typeparam>
+        /// <returns></returns>
+        public async ETTask<T> OpenBox<T, P1, P2, P3>(string path, P1 p1, P2 p2, P3 p3,
+            UILayerNames layerName = UILayerNames.TipLayer, int during = -1)
+            where T : UIBaseView, IOnCreate, IOnEnable<P1, P2, P3>
+        {
+            var target = InitWindow<T>(path, layerName);
+            target.IsBox = true;
+            target.Layer = layerName;
+            boxCount++;
+            var timeNow = TimerManager.Instance.GetTimeNow(); 
+            var res = await InnerOpenWindow<T, P1, P2, P3>(target, p1, p2, p3);
+            boxes[res] = target;
+            if (during > 0)
+            {
+               await CloseBoxTillTime(res, timeNow + during);
+            }
+            return res;
+        }
+        
+        /// <summary>
+        /// <para>打开消息盒子 对应 <see cref="IOnCreate{P1,P2,P3,P4}"/></para>
+        /// <para>和OpenWindow区别:</para>
+        /// <para>1.Window是单例，MsgBox支持多例</para>
+        /// <para>2.MsgBox关闭后会立即销毁</para>
+        /// </summary>
+        /// <param name="path">预制体路径</param>
+        /// <param name="p1"></param>
+        /// <param name="p2"></param>
+        /// <param name="p3"></param>
+        /// <param name="p4"></param>
+        /// <param name="layerName">UI层级</param>'
+        /// <param name="during">持续时间 小于0表示无限</param>
+        /// <typeparam name="T">要打开的窗口</typeparam>
+        /// <typeparam name="P1"></typeparam>
+        /// <typeparam name="P2"></typeparam>
+        /// <typeparam name="P3"></typeparam>
+        /// <typeparam name="P4"></typeparam>
+        /// <returns></returns>
+        public async ETTask<T> OpenBox<T, P1, P2, P3, P4>(string path, P1 p1, P2 p2, P3 p3, P4 p4,
+            UILayerNames layerName = UILayerNames.TipLayer, int during = -1)
+            where T : UIBaseView, IOnCreate, IOnEnable<P1, P2, P3, P4>
+        {
+            var target = InitWindow<T>(path, layerName);
+            target.IsBox = true;
+            target.Layer = layerName;
+            boxCount++;
+            var timeNow = TimerManager.Instance.GetTimeNow(); 
+            var res = await InnerOpenWindow<T, P1, P2, P3, P4>(target, p1, p2, p3, p4);
+            boxes[res] = target;
+            if (during > 0)
+            {
+                await CloseBoxTillTime(res, timeNow + during);
+            }
+            return res;
+        }
+        
+        /// <summary>
         /// 关闭窗体
         /// </summary>
         /// <param name="window"></param>
@@ -548,6 +728,63 @@ namespace HunDun
         }
 
         /// <summary>
+        /// 关闭消息盒子
+        /// </summary>
+        /// <param name="view"></param>
+        /// <param name="time"></param>
+        public async ETTask CloseBoxTillTime(UIBaseView view, long time)
+        {
+            if (!boxes.TryGetValue(view, out var target))
+            {
+                return;
+            }
+            while (target.LoadingState != UIWindowLoadingState.LoadOver)
+            {
+                await TimerManager.Instance.WaitAsync(1);
+            }
+
+            await TimerManager.Instance.WaitTillAsync(time);
+            //回来后已经被销毁了
+            if (!boxes.TryGetValue(view, out target))
+            {
+                return;
+            }
+            //回来后已经被销毁了
+            if (!boxes.TryGetValue(view, out target))
+            {
+                return;
+            }
+            InnerCloseWindow(target);
+            InnerDestroyWindow(target);
+            boxes.Remove(view);
+            target.Dispose();
+        }
+        /// <summary>
+        /// 关闭消息盒子
+        /// </summary>
+        /// <param name="view"></param>
+        /// <param name="clear">现有缓存达到多少开始销毁，-1表示无限</param>
+        public async ETTask<bool> CloseBox(UIBaseView view, int clear = 1)
+        {
+            if (view == null || !boxes.TryGetValue(view, out var target))
+            {
+                return false;
+            }
+            while (target.LoadingState != UIWindowLoadingState.LoadOver)
+            {
+                await TimerManager.Instance.WaitAsync(1);
+            }
+            if (boxes.ContainsKey(view))
+            {
+                boxes.Remove(view);
+                InnerCloseWindow(target);
+                InnerDestroyWindow(target, clear);
+                target.Dispose();
+            }
+            return true;
+        }
+
+        /// <summary>
         /// 通过层级关闭
         /// </summary>
         /// <param name="layer"></param>
@@ -581,8 +818,9 @@ namespace HunDun
         /// <summary>
         /// 销毁窗体
         /// </summary>
+        /// <param name="clear">现有缓存达到多少开始销毁，-1表示无限</param>
         /// <typeparam name="T"></typeparam>
-        public async ETTask DestroyWindow<T>(bool clear = false) where T : UIBaseView
+        public async ETTask DestroyWindow<T>(int clear = -1) where T : UIBaseView
         {
             string uiName = TypeInfo<T>.TypeName;
             await DestroyWindow(uiName, clear);
@@ -592,16 +830,24 @@ namespace HunDun
         /// 销毁窗体
         /// </summary>
         /// <param name="uiName"></param>
-        /// <param name="clear"></param>
-        public async ETTask DestroyWindow(string uiName, bool clear = false)
+        /// <param name="clear">现有缓存达到多少开始销毁，-1表示无限</param>
+        public async ETTask DestroyWindow(string uiName, int clear = -1)
         {
             var target = GetWindow(uiName);
             if (target != null)
             {
-                await CloseWindow(uiName);
-                InnerDestroyWindow(target, clear);
-                windows.Remove(target.Name);
-                target.Dispose();
+                while (target.LoadingState != UIWindowLoadingState.LoadOver)
+                {
+                    await TimerManager.Instance.WaitAsync(1);
+                }
+                if (windows.ContainsKey(target.Name))
+                {
+                    windows.Remove(target.Name);
+                    RemoveFromStack(target);
+                    InnerCloseWindow(target);
+                    InnerDestroyWindow(target, clear);
+                    target.Dispose();
+                }
             }
         }
 
@@ -705,12 +951,31 @@ namespace HunDun
         /// </summary>
         public async ETTask DestroyAllWindow()
         {
+            if (windows.Count <= 0) return;
             var keys = windows.Keys.ToArray();
             using (ListComponent<ETTask> taskScheduler = ListComponent<ETTask>.Create())
             {
                 for (int i = windows.Count - 1; i >= 0; i--)
                 {
                     taskScheduler.Add(DestroyWindow(windows[keys[i]].Name));
+                }
+
+                await ETTaskHelper.WaitAll(taskScheduler);
+            }
+        }
+        
+        /// <summary>
+        /// 销毁所有消息盒子
+        /// </summary>
+        public async ETTask DestroyAllBox()
+        {
+            if (boxes.Count <= 0) return;
+            var keys = boxes.Keys.ToArray();
+            using (ListComponent<ETTask<bool>> taskScheduler = ListComponent<ETTask<bool>>.Create())
+            {
+                for (int i = boxes.Count - 1; i >= 0; i--)
+                {
+                    taskScheduler.Add(CloseBox(boxes[keys[i]].View));
                 }
 
                 await ETTaskHelper.WaitAll(taskScheduler);
@@ -745,21 +1010,15 @@ namespace HunDun
         /// <summary>
         /// 初始化window
         /// </summary>
-        UIWindow InitWindow(string name, string path, UILayerNames layerName)
+        UIWindow InitWindow(Type type, string path, UILayerNames layerName)
         {
             UIWindow window = UIWindow.Create();
-            window.Name = name;
+            window.Name = type.Name;
             window.Active = false;
             window.Layer = layerName;
             window.LoadingState = UIWindowLoadingState.NotStart;
             window.PrefabPath = path;
-            var fullName = name;
-            if (!fullName.Contains("."))
-            {
-                fullName = GetType().Namespace + "." + fullName;
-            }
-
-            window.View = Activator.CreateInstance(GetType().Assembly.GetType(fullName)) as UIBaseView;
+            window.View = Activator.CreateInstance(type) as UIBaseView;
             return window;
         }
 
@@ -983,9 +1242,22 @@ namespace HunDun
                 Log.Error($"UIManager InnerOpenWindow {target.PrefabPath} fail");
                 return;
             }
-            
-            go.Reparent(GetLayer(target.Layer).Control);
-            go.Name = target.Name;
+            if (go.GetParent() != null)
+            {
+                go.Reparent(GetLayer(target.Layer).Control);
+            }
+            else
+            {
+                GetLayer(target.Layer).Control.AddChild(go);
+            }
+            if (target.IsBox)
+            {
+                go.Name = target.Name+boxCount;
+            }
+            else
+            {
+                go.Name = target.Name;
+            }
 
             view.SetTransform(go as Control);
             (view as IOnCreate)?.OnCreate();
@@ -1003,7 +1275,14 @@ namespace HunDun
             if (uiTrans != null)
             {
                 var layer = GetLayer(target.Layer);
-                uiTrans.Reparent(layer.Control);
+                if (uiTrans.GetParent() != null)
+                {
+                    uiTrans.Reparent(layer.Control);
+                }
+                else
+                {
+                    layer.Control.AddChild(uiTrans);
+                }
             }
 
             if (view is IOnWidthPaddingChange)
@@ -1030,7 +1309,7 @@ namespace HunDun
                 view.SetActive(false);
         }
 
-        void InnerDestroyWindow(UIWindow target, bool clear = false)
+        void InnerDestroyWindow(UIWindow target, int clear = -1)
         {
             var view = target.View;
             if (view != null)
@@ -1056,17 +1335,17 @@ namespace HunDun
             var uiName = target.Name;
             var layerName = target.Layer;
             bool isFirst = true;
-            if (windowStack[layerName].Contains(uiName))
+            if (!target.IsBox && windowStack[layerName].Contains(uiName))
             {
                 isFirst = false;
                 windowStack[layerName].Remove(uiName);
             }
 
-            windowStack[layerName].AddFirst(uiName);
+            if (!target.IsBox) windowStack[layerName].AddFirst(uiName);
             InnerAddWindowToStack(target);
             var view = target.View;
             view.SetActive(true);
-            if (isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
+            if (!target.IsBox && isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
             {
                 //如果是背景layer，则销毁所有的normal层|BackgroudLayer
                 await CloseWindowByLayer(UILayerNames.NormalLayer);
@@ -1081,17 +1360,17 @@ namespace HunDun
             var uiName = target.Name;
             var layerName = target.Layer;
             bool isFirst = true;
-            if (windowStack[layerName].Contains(uiName))
+            if (!target.IsBox && windowStack[layerName].Contains(uiName))
             {
                 isFirst = false;
                 windowStack[layerName].Remove(uiName);
             }
 
-            windowStack[layerName].AddFirst(uiName);
+            if (!target.IsBox) windowStack[layerName].AddFirst(uiName);
             InnerAddWindowToStack(target);
             var view = target.View;
             view.SetActive(true, p1);
-            if (isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
+            if (!target.IsBox && isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
             {
                 //如果是背景layer，则销毁所有的normal层|BackgroudLayer
                 await CloseWindowByLayer(UILayerNames.NormalLayer);
@@ -1106,17 +1385,17 @@ namespace HunDun
             var uiName = target.Name;
             var layerName = target.Layer;
             bool isFirst = true;
-            if (windowStack[layerName].Contains(uiName))
+            if (!target.IsBox && windowStack[layerName].Contains(uiName))
             {
                 isFirst = false;
                 windowStack[layerName].Remove(uiName);
             }
 
-            windowStack[layerName].AddFirst(uiName);
+            if (!target.IsBox) windowStack[layerName].AddFirst(uiName);
             InnerAddWindowToStack(target);
             var view = target.View;
             view.SetActive(true, p1, p2);
-            if (isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
+            if (!target.IsBox && isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
             {
                 //如果是背景layer，则销毁所有的normal层|BackgroudLayer
                 await CloseWindowByLayer(UILayerNames.NormalLayer);
@@ -1131,17 +1410,17 @@ namespace HunDun
             var uiName = target.Name;
             var layerName = target.Layer;
             bool isFirst = true;
-            if (windowStack[layerName].Contains(uiName))
+            if (!target.IsBox && windowStack[layerName].Contains(uiName))
             {
                 isFirst = false;
                 windowStack[layerName].Remove(uiName);
             }
 
-            windowStack[layerName].AddFirst(uiName);
+            if (!target.IsBox) windowStack[layerName].AddFirst(uiName);
             InnerAddWindowToStack(target);
             var view = target.View;
             view.SetActive(true, p1, p2, p3);
-            if (isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
+            if (!target.IsBox && isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
             {
                 //如果是背景layer，则销毁所有的normal层|BackgroudLayer
                 await CloseWindowByLayer(UILayerNames.NormalLayer);
@@ -1156,17 +1435,17 @@ namespace HunDun
             var uiName = target.Name;
             var layerName = target.Layer;
             bool isFirst = true;
-            if (windowStack[layerName].Contains(uiName))
+            if (!target.IsBox && windowStack[layerName].Contains(uiName))
             {
                 isFirst = false;
                 windowStack[layerName].Remove(uiName);
             }
 
-            windowStack[layerName].AddFirst(uiName);
+            if (!target.IsBox) windowStack[layerName].AddFirst(uiName);
             InnerAddWindowToStack(target);
             var view = target.View;
             view.SetActive(true, p1, p2, p3, p4);
-            if (isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
+            if (!target.IsBox && isFirst && (layerName == UILayerNames.BackgroundLayer || layerName == UILayerNames.GameBackgroundLayer))
             {
                 //如果是背景layer，则销毁所有的normal层或BackgroundLayer
                 await CloseWindowByLayer(UILayerNames.NormalLayer);
@@ -1183,7 +1462,7 @@ namespace HunDun
             if (uiTrans != null)
             {
                 var parent = uiTrans.GetParentControl();
-                parent.MoveChild(uiTrans, parent.GetChildCount() - 1);
+                parent?.MoveChild(uiTrans, parent.GetChildCount() - 1);
                 // GuidanceManager.Instance?.NoticeEvent("Open_"+target.Name);
             }
         }

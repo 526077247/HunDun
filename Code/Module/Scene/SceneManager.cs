@@ -103,7 +103,7 @@ namespace HunDun
                 using (ListComponent<string> ignorePathArray = ListComponent<string>.Create())
                 {
                     if (ignoreClean != null) ignorePathArray.AddRange(ignoreClean);
-                    ignorePathArray.Add(UIToastManager.PrefabPath);
+                    ignorePathArray.Add(UIToast.PrefabPath);
                     GameObjectPoolManager.GetInstance().Cleanup(true, ignorePathArray);
                     slidValue += 0.01f;
                     await scene.SetProgress(slidValue);

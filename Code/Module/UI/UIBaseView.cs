@@ -8,7 +8,8 @@
         /// </summary>
         public async ETTask CloseSelf()
         {
-            await UIManager.Instance.CloseWindow(this);
+            var close = await UIManager.Instance.CloseBox(this);
+            if(!close) await UIManager.Instance.CloseWindow(this);
         }
 
         public virtual ETTask OnInputKeyBack()

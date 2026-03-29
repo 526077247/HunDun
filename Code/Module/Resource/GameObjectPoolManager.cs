@@ -218,8 +218,8 @@ namespace HunDun
 		/// 回收
 		/// </summary>
 		/// <param name="inst"></param>
-		/// <param name="isClear">是否立即销毁</param>
-		public void RecycleGameObject(Node inst, bool isClear = false)
+		/// <param name="clearLimit">现有缓存达到多少开始销毁，-1表示不销毁</param>
+		public void RecycleGameObject(Node inst, int clearLimit = -1)
 		{
 			if (!instPathCache.ContainsKey(inst))
 			{
@@ -228,10 +228,27 @@ namespace HunDun
 				return;
 			}
 			var path = instPathCache[inst];
-			if (!isClear)
+			int count = 0;
+			if (instCache.TryGetValue(path, out var list))
+			{
+				count = list.Count;
+			}
+			if (clearLimit < 0 || clearLimit > count)
 			{
 				CheckRecycleInstIsDirty(path, inst, null);
-				inst.Reparent(cacheTransRoot);
+				if (goPool.TryGet(path, out var temp))
+				{
+					inst.Name = temp.ResourceName + Guid.NewGuid();
+				}
+
+				if (inst.GetParent() != null)
+				{
+					inst.Reparent(cacheTransRoot);
+				}
+				else
+				{
+					cacheTransRoot.AddChild(inst);
+				}
 				inst.SetVisible(false);
 				if (!instCache.ContainsKey(path))
 				{
