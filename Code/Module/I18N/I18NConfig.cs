@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
-using Nino.Serialization;
+using ProtoBuf;
 
 namespace HunDun
 {
-    [NinoSerialize]
+    [ProtoContract]
     public partial class I18NConfigCategory : ProtoObject
     {
-        [NinoIgnore]
+        [ProtoIgnore]
         private Dictionary<int, I18NConfig> dict = new Dictionary<int, I18NConfig>();
         
-        [NinoMember(1)]
+        [ProtoMember(1)]
         private List<I18NConfig> list = new List<I18NConfig>();
 
         public override void EndInit()
@@ -61,18 +61,18 @@ namespace HunDun
         }
     }
 
-    [NinoSerialize]
+    [ProtoContract]
 	public partial class I18NConfig: ProtoObject
 	{
 		/// <summary>Id</summary>
-		[NinoMember(1)]
+		[ProtoMember(1)]
 		public int Id { get; set; }
 #if NOT_GODOT
         /// <summary>索引标识</summary>
 		public string Key { get; set; }
 #endif
 		/// <summary>内容</summary>
-		[NinoMember(3)]
+		[ProtoMember(3)]
 		public string Value { get; set; }
     }
 }

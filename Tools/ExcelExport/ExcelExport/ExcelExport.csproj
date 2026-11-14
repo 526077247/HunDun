@@ -7,7 +7,8 @@
     <Nullable>disable</Nullable>
     <BaseOutputPath>..\..\..\Bin\</BaseOutputPath>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
-    <RootNamespace>TaoTie</RootNamespace>
+    <RootNamespace>HunDun</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0612;CS0672;CS1591;CS8981;SYSLIB0011;SYSLIB0012;SYSLIB0050;SYSLIB0051</NoWarn>
   </PropertyGroup>
 	
 	<PropertyGroup>
@@ -34,8 +35,6 @@
     <PackageReference Include="EPPlus" Version="6.0.8" />
     <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="4.3.1" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.1" />
-    <PackageReference Include="mongocsharpdriver" Version="2.13.3" />
-    <PackageReference Include="MongoDB.Bson" Version="2.13.3" />
   </ItemGroup>
 
 	<ItemGroup>
@@ -57,8 +56,11 @@
 		<Compile Include="..\..\..\Code\Module\I18N\I18NConfig.cs">
 			<Link>Config\I18NConfig.cs</Link>
 		</Compile>
-		<Compile Include="..\..\..\ThirdParty\Nino\**\*.cs">
-			<Link>Nino\%(RecursiveDir)%(FileName)%(Extension)</Link>
+		<Compile Include="..\..\..\ThirdParty\protobuf-net\**\*.cs">
+			<Link>protobuf-net\%(RecursiveDir)%(FileName)%(Extension)</Link>
+		</Compile>
+		<Compile Include="..\..\..\ThirdParty\LitJson\**\*.cs">
+			<Link>LitJson\%(RecursiveDir)%(FileName)%(Extension)</Link>
 		</Compile>
 	</ItemGroup>
 	

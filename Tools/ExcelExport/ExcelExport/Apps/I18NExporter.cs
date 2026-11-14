@@ -1,5 +1,4 @@
 ﻿using System.Text;
-using Nino.Serialization;
 using OfficeOpenXml;
 
 namespace HunDun
@@ -127,7 +126,7 @@ namespace HunDun
             foreach (var item in list)
             {
                 string path = Path.Combine(dir, $"{item.Key}.bytes");
-                var bytes = Serializer.Serialize(item.Value);
+                var bytes = ProtobufHelper.ToBytes(item.Value);
                 using FileStream file = File.Create(path);
                 file.Write(bytes);
                 sb.AppendLine($"        {item.Key} = {index},");

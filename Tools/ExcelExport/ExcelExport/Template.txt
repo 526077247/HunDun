@@ -1,33 +1,29 @@
 ﻿using System;
 using System.Collections.Generic;
-using Nino.Serialization;
-using MongoDB.Bson.Serialization.Attributes;
+using ProtoBuf;
 namespace HunDun
 {
-    [NinoSerialize]
+    [ProtoContract]
     [Config]
     public partial class (ConfigName)Category : ProtoObject, IMerge
     {
-        public static (ConfigName)Category Instance;
-		
-        [BsonIgnore]
-        [NinoIgnore]
+        public static (ConfigName)Category Instance => ConfigManager.GetConfig<(ConfigName)Category>();
+
+        [ProtoIgnore]
         private Dictionary<int, (ConfigName)> dict = new Dictionary<int, (ConfigName)>();
-        [BsonElement]
-        [NinoMember(1)]
+        [ProtoMember(1)]
         private List<(ConfigName)> list = new List<(ConfigName)>();
-		
+
         public (ConfigName)Category()
         {
-            Instance = this;
         }
-        
+
         public void Merge(object o)
         {
             (ConfigName)Category s = o as (ConfigName)Category;
             this.list.AddRange(s.list);
         }
-		
+
         public override void EndInit()
         {
             for(int i =0 ;i<list.Count;i++)
@@ -36,10 +32,10 @@ namespace HunDun
                 config.EndInit();
                 this.dict.Add(config.Id, config);
                 config.AfterEndInit();
-            }            
+            }
             this.AfterEndInit();
         }
-		
+
         public (ConfigName) Get(int id)
         {
             this.dict.TryGetValue(id, out (ConfigName) item);
@@ -51,7 +47,7 @@ namespace HunDun
 
             return item;
         }
-		
+
         public bool Contain(int id)
         {
             return this.dict.ContainsKey(id);
@@ -75,7 +71,7 @@ namespace HunDun
         }
     }
 
-    [NinoSerialize]
+    [ProtoContract]
 	public partial class (ConfigName): ProtoObject
 	{
 (Fields)

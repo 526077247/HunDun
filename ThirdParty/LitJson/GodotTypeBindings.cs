@@ -1,4 +1,5 @@
 ﻿using System;
+#if !NOT_GODOT
 using Godot;
 using HunDun.LitJson.Extensions;
 
@@ -88,3 +89,4 @@ namespace HunDun.LitJson
 
     }
 }
+#endif

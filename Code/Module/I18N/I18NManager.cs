@@ -32,13 +32,19 @@ namespace HunDun
                 this.CurLangType = (LangType)lang;
             }
             this.i18nTextKeyDic = new Dictionary<int, string>();
-            var res = ConfigManager.Instance.LoadOneConfig<I18NConfigCategory>(this.CurLangType.ToString());
-            for (int i = 0; i <res.GetAllList().Count; i++)
+            InitAsync().Coroutine();
+            // AddSystemFonts();
+        }
+
+        private async ETTask InitAsync()
+        {
+            var res = await ConfigManager.Instance.LoadOneConfig<I18NConfigCategory>(this.CurLangType.ToString());
+            if (res == null) return;
+            for (int i = 0; i < res.GetAllList().Count; i++)
             {
                 var item = res.GetAllList()[i];
                 this.i18nTextKeyDic.Add(item.Id, item.Value);
             }
-            // AddSystemFonts();
         }
         
         public void Destroy()
@@ -147,14 +153,15 @@ namespace HunDun
         /// 切换语言,外部接口
         /// </summary>
         /// <param name="langType"></param>
-        public void SwitchLanguage(int langType)
+        public async ETTask SwitchLanguage(int langType)
         {
             //修改当前语言
             CacheManager.Instance.SetInt(CacheKeys.CurLangType, langType);
             this.CurLangType = (LangType)langType;
-            var res = ConfigManager.Instance.LoadOneConfig<I18NConfigCategory>(this.CurLangType.ToString());
+            var res = await ConfigManager.Instance.LoadOneConfig<I18NConfigCategory>(this.CurLangType.ToString());
+            if (res == null) return;
             this.i18nTextKeyDic.Clear();
-            for (int i = 0; i <res.GetAllList().Count; i++)
+            for (int i = 0; i < res.GetAllList().Count; i++)
             {
                 var item = res.GetAllList()[i];
                 this.i18nTextKeyDic.Add(item.Id, item.Value);

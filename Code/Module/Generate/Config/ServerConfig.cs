@@ -1,33 +1,29 @@
 using System;
 using System.Collections.Generic;
-using Nino.Serialization;
-
+using ProtoBuf;
 namespace HunDun
 {
-    [NinoSerialize]
+    [ProtoContract]
     [Config]
     public partial class ServerConfigCategory : ProtoObject, IMerge
     {
-        public static ServerConfigCategory Instance;
-		
-        
-        [NinoIgnore]
+        public static ServerConfigCategory Instance => ConfigManager.GetConfig<ServerConfigCategory>();
+
+        [ProtoIgnore]
         private Dictionary<int, ServerConfig> dict = new Dictionary<int, ServerConfig>();
-        
-        [NinoMember(1)]
+        [ProtoMember(1)]
         private List<ServerConfig> list = new List<ServerConfig>();
-		
+
         public ServerConfigCategory()
         {
-            Instance = this;
         }
-        
+
         public void Merge(object o)
         {
             ServerConfigCategory s = o as ServerConfigCategory;
             this.list.AddRange(s.list);
         }
-		
+
         public override void EndInit()
         {
             for(int i =0 ;i<list.Count;i++)
@@ -36,10 +32,10 @@ namespace HunDun
                 config.EndInit();
                 this.dict.Add(config.Id, config);
                 config.AfterEndInit();
-            }            
+            }
             this.AfterEndInit();
         }
-		
+
         public ServerConfig Get(int id)
         {
             this.dict.TryGetValue(id, out ServerConfig item);
@@ -51,7 +47,7 @@ namespace HunDun
 
             return item;
         }
-		
+
         public bool Contain(int id)
         {
             return this.dict.ContainsKey(id);
@@ -75,26 +71,26 @@ namespace HunDun
         }
     }
 
-    [NinoSerialize]
+    [ProtoContract]
 	public partial class ServerConfig: ProtoObject
 	{
 		/// <summary>Id</summary>
-		[NinoMember(1)]
+		[ProtoMember(1)]
 		public int Id { get; set; }
 		/// <summary>标记</summary>
-		[NinoMember(2)]
+		[ProtoMember(2)]
 		public string Name { get; set; }
 		/// <summary>realm服地址</summary>
-		[NinoMember(3)]
+		[ProtoMember(3)]
 		public string RealmIp { get; set; }
 		/// <summary>路由cdn地址</summary>
-		[NinoMember(4)]
+		[ProtoMember(4)]
 		public string RouterListUrl { get; set; }
 		/// <summary>服务器类型</summary>
-		[NinoMember(5)]
+		[ProtoMember(5)]
 		public int EnvId { get; set; }
 		/// <summary>是否默认值</summary>
-		[NinoMember(6)]
+		[ProtoMember(6)]
 		public int IsPriority { get; set; }
 
 	}

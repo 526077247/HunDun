@@ -10,7 +10,7 @@ namespace HunDun
 
             try
             {
-                MongoRegister.Init();
+                ProtoBuf.GodotTypeBindings.Init();
 
                 // 命令行参数
                 Options options = null;

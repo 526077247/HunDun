@@ -1,4 +1,7 @@
-﻿<Project Sdk="Godot.NET.Sdk/4.6.1">
+﻿<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <!-- Godot.NET.Sdk 版本必须与运行时的 Godot 编辑器/GodotSharp 一致（当前 4.7.2）。
+       热更 Code.dll 由本工程单独编译，若版本低于宿主，Assembly.Load 后 GetTypes() 会
+       请求旧版本 GodotSharp 而解析失败（ReflectionTypeLoadException）。 -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>

@@ -1,9 +1,6 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Reflection;
 using Godot;
-
 
 namespace HunDun
 {
@@ -17,14 +14,10 @@ namespace HunDun
 		public Action OnApplicationQuit;
 		public Action<bool> OnApplicationFocus;
 
-		private int assemblyVer;
 		private Assembly assembly;
 
 		public CodeMode CodeMode { get; set; }
 
-		private MemoryStream assStream;
-		private MemoryStream pdbStream;
-		
 		public async ETTask Start()
 		{
 			if ((Define.Debug || OS.IsDebugBuild()) && PlayerPrefs.GetInt("DEBUG_LoadFromUrl", 0) == 1)
@@ -32,139 +25,90 @@ namespace HunDun
 				CodeMode = CodeMode.LoadFromUrl;
 			}
 
+			// 默认 AssemblyLoadContext 无法卸载已加载的程序集：重启时先清掉旧的类型映射，
+			// 并强制重新读取 DLL。原实现因 assembly 字段一直非空会跳过加载，ReStart 等于没生效。
+			AssemblyManager.Instance.RemoveHotfixAssembly();
+			this.assembly = null;
+
 			switch (this.CodeMode)
 			{
-				// case CodeMode.BuildIn:
-				// {
-				// 	foreach (var item in AppDomain.CurrentDomain.GetAssemblies())
-				// 	{
-				// 		Log.Info(item.FullName);
-				// 		if (item.FullName.Contains("Unity.Code"))
-				// 		{
-				// 			assembly = item;
-				// 			Log.Info("Get AOT Dll Success");
-				// 			break;
-				// 		}
-				// 	}
-				//
-				// 	if (assembly == null)
-				// 	{
-				// 		Log.Error("Get AOT Dll Fail, 请将Init上的CodeMode改为LoadDll，或者在打包选项上开启热更代码打AOT");
-				// 	}
-				//
-				// 	break;
-				// }
 				case CodeMode.LoadDll:
 				{
-					byte[] assBytes = null;
-					byte[] pdbBytes = null;
-// 					int version = PackageManager.Instance.Config.GetPackageMaxVersion(Define.DefaultName);
-// 					if (this.assemblyVer != version) //dll版本不同
-// 					{
-// 						assembly = null;
-// #if TOOLS
-// 						//和内置包版本一致，检查是否有可用AOT代码
-// 						if (PackageManager.Instance.CdnConfig.BuildHotfixAssembliesAOT &&
-// 						    PackageManager.Instance.BuildInPackageConfig.GetBuildInPackageVersion(Define.DefaultName)
-// 						    == version)
-// 						{
-							// foreach (var item in AppDomain.CurrentDomain.GetAssemblies())
-							// {
-							// 	if (item.FullName.Contains("Unity.Code"))
-							// 	{
-							// 		assembly = item;
-							// 		Log.Info("Get AOT Dll Success");
-							// 		break;
-							// 	}
-							// }
-// 						}
-// #endif
-// 					}
-
-					//没有内置AOTdll，或者热更完dll版本不同
-					if (this.assembly == null)
+					(byte[] assBytes, byte[] pdbBytes) = await GetBytes();
+					if (assBytes == null || assBytes.Length == 0)
 					{
-						(assBytes, pdbBytes) = await GetBytes();
-						if (assBytes != null)
-						{
-							assembly = Assembly.Load(assBytes, pdbBytes);
-							Log.Info("Get Dll Success !");
-						}
-						else
-						{
-							Log.Error("Get Dll Fail");
-						}
+						Log.Error($"热更 DLL 读取失败: {Define.HotfixDir}Code.dll");
+						break;
 					}
 
-					// this.assemblyVer = version; //记录当前dll版本
+					try
+					{
+						this.assembly = pdbBytes != null && pdbBytes.Length > 0
+							? Assembly.Load(assBytes, pdbBytes)
+							: Assembly.Load(assBytes);
+						Log.Info($"Get Dll Success ! ({Define.HotfixDir}Code.dll)");
+					}
+					catch (Exception e)
+					{
+						Log.Error(e);
+						this.assembly = null;
+					}
 					break;
 				}
 				case CodeMode.LoadFromUrl:
 				{
-					// int version = PackageManager.Instance.Config.GetPackageMaxVersion(Define.DefaultName);
-					// var path = PlayerPrefs.GetString("DEBUG_LoadFromUrlPath", "http://127.0.0.1:8081/cdn/");
-					// path += $"Code{version}.dll.bytes";
-					//
-					// UnityWebRequest www = UnityWebRequest.Get(path);
-					// ETTask task = ETTask.Create();
-					// var op = www.SendWebRequest();
-					// op.completed += (a) => { task.SetResult(); };
-					// await task;
-					// if (www.result == UnityWebRequest.Result.Success)
-					// {
-					// 	assembly = Assembly.Load(www.downloadHandler.data);
-					// }
-					// else
-					// {
-					// 	Log.Error("下载dll失败： url: " + path);
-					// }
-				
+					Log.Error("CodeMode.LoadFromUrl 尚未实现，请在 Init 上使用 CodeMode.LoadDll");
 					break;
 				}
 			}
 
-			if (assembly != null)
-			{
-				// this.assemblyVer = PackageManager.Instance.Config.GetPackageMaxVersion(Define.DefaultName); //记录当前dll版本
-				AssemblyManager.Instance.AddAssembly(GetType().Assembly);
-				AssemblyManager.Instance.AddHotfixAssembly(assembly);
-				IStaticAction start = new MonoStaticAction(assembly, "HunDun.Entry", "Start");
-				start.Run();
-			}
-			else
+			if (this.assembly == null)
 			{
 				Log.Error("assembly == null");
+				return;
+			}
+
+			// GetTypes() 会强制解析热更 DLL 的全部引用，把 LoaderExceptions 打全，
+			// 避免只看到一条 ReflectionTypeLoadException 却不知道缺哪个程序集。
+			try
+			{
+				AssemblyManager.Instance.AddAssembly(GetType().Assembly);
+				AssemblyManager.Instance.AddHotfixAssembly(this.assembly);
+				IStaticAction start = new MonoStaticAction(this.assembly, "HunDun.Entry", "Start");
+				start.Run();
+			}
+			catch (ReflectionTypeLoadException e)
+			{
+				Log.Error(e);
+				foreach (var loaderException in e.LoaderExceptions)
+				{
+					Log.Error(loaderException);
+				}
+			}
+			catch (Exception e)
+			{
+				Log.Error(e);
 			}
 		}
 
-		private async ETTask<(byte[], byte[])> GetBytes()
+		/// <summary>
+		/// 通过 res:// 读取热更 DLL，编辑器与导出 PCK 都可用。
+		/// 原实现用 File.ReadAllBytes("AssetsPackage/...") 且包在 #if TOOLS 里：
+		/// 导出后既没有 TOOLS 宏、工作目录也不再是项目目录，必然返回 null。
+		/// </summary>
+		private static ETTask<(byte[], byte[])> GetBytes()
 		{
-			// int version = PackageManager.Instance.Config.GetPackageMaxVersion(Define.DefaultName);
-			byte[] assBytes = null, pdbBytes = null;
-			// if (PackageManager.Instance.PlayMode != EPlayMode.EditorSimulateMode)
-			// {
-			// 	var op = PackageManager.Instance.LoadAssetAsync<TextAsset>(
-			// 		$"{Define.HotfixLoadDir}Code{version}.dll.bytes", Define.DefaultName);
-			// 	await op.Task;
-			// 	assBytes = (op.AssetObject as TextAsset)?.bytes;
-			// 	op.Release();
-			// 	if (Define.Debug)
-			// 	{
-			// 		op = PackageManager.Instance.LoadAssetAsync<TextAsset>(
-			// 			$"{Define.HotfixLoadDir}Code{version}.pdb.bytes", Define.DefaultName);
-			// 		await op.Task;
-			// 		pdbBytes = (op.AssetObject as TextAsset)?.bytes;
-			// 		op.Release();
-			// 	}
-			// }
-#if TOOLS
-			// else
-			{
-				assBytes = File.ReadAllBytes($"{Define.HotfixDir}Code.dll");
-				pdbBytes = File.ReadAllBytes($"{Define.HotfixDir}Code.pdb");
-			}
-#endif
-			return (assBytes, pdbBytes);
+			string dllPath = $"{Define.HotfixDir}Code.dll";
+			string pdbPath = $"{Define.HotfixDir}Code.pdb";
+
+			byte[] assBytes = FileAccess.FileExists(dllPath) ? FileAccess.GetFileAsBytes(dllPath) : null;
+			byte[] pdbBytes = Define.Debug && FileAccess.FileExists(pdbPath)
+				? FileAccess.GetFileAsBytes(pdbPath)
+				: null;
+
+			ETTask<(byte[], byte[])> task = ETTask<(byte[], byte[])>.Create(true);
+			task.SetResult((assBytes, pdbBytes));
+			return task;
 		}
 
 		public bool isReStart = false;

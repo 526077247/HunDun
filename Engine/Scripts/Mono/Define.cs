@@ -8,7 +8,7 @@ namespace HunDun
         public static bool IsSH;
         
         public const string HotfixLoadDir = "Code/Hotfix/";
-        public const string HotfixDir = "AssetsPackage/" + HotfixLoadDir;
+        public const string HotfixDir = "res://AssetsPackage/" + HotfixLoadDir;
 
 
         public static readonly bool Debug = true;

@@ -9,9 +9,9 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
-using MongoDB.Bson.Serialization;
 using OfficeOpenXml;
-using Nino.Serialization;
+using ProtoBuf;
+using HunDun.LitJson;
 using LicenseContext = OfficeOpenXml.LicenseContext;
 
 namespace HunDun
@@ -43,10 +43,10 @@ namespace HunDun
     }
 
     // 这里加个标签是为了防止编译时裁剪掉protobuf，因为整个tool工程没有用到protobuf，编译会去掉引用，然后动态编译就会出错
-    [NinoSerialize()]
+    [ProtoContract]
     class Table
     {
-        [NinoMember(1)]
+        [ProtoMember(1)]
         public bool C;
 #if !NOT_SERVER
         public bool S;
@@ -209,12 +209,12 @@ namespace HunDun
                 {
                     if (kv.Value.C)
                     {
-                        ExportClass(kv.Key, kv.Value.HeadInfos, ConfigType.c, true);
+                        ExportClass(kv.Key, kv.Value.HeadInfos, ConfigType.c);
                     }
 #if !NOT_SERVER
                     if (kv.Value.S)
                     {
-                        ExportClass(kv.Key, kv.Value.HeadInfos, ConfigType.s, true);
+                        ExportClass(kv.Key, kv.Value.HeadInfos, ConfigType.s);
                     }
 #endif
                 }
@@ -224,13 +224,6 @@ namespace HunDun
 #if !NOT_SERVER
                 configAssemblies[(int)ConfigType.s] = DynamicBuild(ConfigType.s);
 #endif
-                foreach (var kv in tables)
-                {
-                    if (kv.Value.C)
-                    {
-                        ExportClass(kv.Key, kv.Value.HeadInfos, ConfigType.c);
-                    }
-                }
                 //foreach (string path in ExportHelper.FindFile(excelDir))
                 //{
                 //    ExportExcel(path);
@@ -315,7 +308,7 @@ namespace HunDun
         private static string GetProtoDir(ConfigType configType, string relativeDir)
         {
 #if !NOT_SERVER
-            if (configType == ConfigType.c || configType == ConfigType.p)
+            if (configType == ConfigType.c)
             {
                 return string.Format(clientProtoDir, ".");
             }
@@ -478,7 +471,7 @@ namespace HunDun
             }
         }
 
-        static void ExportClass(string protoName, Dictionary<string, HeadInfo> classField, ConfigType configType, bool setattr = false)
+        static void ExportClass(string protoName, Dictionary<string, HeadInfo> classField, ConfigType configType)
         {
             string dir = GetClassDir(configType);
             if (!Directory.Exists(dir))
@@ -508,28 +501,14 @@ namespace HunDun
                 {
                     continue;
                 }
-                if (setattr && headInfo.FieldType.IndexOf("float", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    sb.Append("\t\t[BsonRepresentation(MongoDB.Bson.BsonType.Double, AllowTruncation = true)]\n");
-                }
                 sb.Append($"\t\t/// <summary>{headInfo.FieldDesc.Replace("\n", "</summary>\n\t\t/// <summary> ")}</summary>\n");
-                sb.Append($"\t\t[NinoMember({headInfo.FieldIndex})]\n");
+                sb.Append($"\t\t[ProtoMember({headInfo.FieldIndex})]\n");
                 string fieldType = headInfo.FieldType;
 
                 sb.Append($"\t\tpublic {fieldType} {headInfo.FieldName} {{ get; set; }}\n");
             }
 
             string content = template.Replace("(ConfigName)", protoName).Replace(("(Fields)"), sb.ToString());
-            if (!setattr)
-            {
-                content = content.Replace("[BsonIgnore]", "");
-                content = content.Replace("[BsonElement]", "");
-                content = content.Replace("using MongoDB.Bson.Serialization.Attributes;", "");
-            }
-            else
-            {
-                content = content.Replace("[Obfuz.ObfuzIgnore]", "");
-            }
             sw.Write(content);
         }
 
@@ -553,6 +532,13 @@ namespace HunDun
                 ExportSheetJson(worksheet, name, table.HeadInfos, configType, sb);
             }
 
+            string jsonText = sb.ToString().TrimEnd();
+            if (jsonText.EndsWith(","))
+            {
+                jsonText = jsonText.Substring(0, jsonText.Length - 1);
+            }
+            sb.Clear();
+            sb.AppendLine(jsonText);
             sb.AppendLine("]}");
 
             string dir = string.Format(jsonDir, configType.ToString(), relativeDir);
@@ -595,7 +581,7 @@ namespace HunDun
                 }
 
                 sb.Append("{");
-                sb.Append($"\"_t\":\"{name}\"");
+                bool firstField = true;
                 for (int col = 3; col <= worksheet.Dimension.End.Column; ++col)
                 {
                     string fieldName = worksheet.Cells[4, col].Text.Trim();
@@ -622,12 +608,10 @@ namespace HunDun
                     }
 
                     string fieldN = headInfo.FieldName;
-                    if (fieldN == "Id")
-                    {
-                        fieldN = "_id";
-                    }
 
-                    sb.Append($",\"{fieldN}\":{Convert(headInfo.FieldType, worksheet.Cells[row, col].Text.Trim())}");
+                    if (!firstField) sb.Append(",");
+                    firstField = false;
+                    sb.Append($"\"{fieldN}\":{Convert(headInfo.FieldType, worksheet.Cells[row, col].Text.Trim())}");
                 }
 
                 sb.Append("},\n");
@@ -685,7 +669,7 @@ namespace HunDun
                     return $"\"{value}\"";
                 case "AttrConfig":
                     string[] ss = value.Split(':');
-                    return "{\"_t\":\"AttrConfig\"," + "\"Ks\":" + ss[0] + ",\"Vs\":" + ss[1] + "}";
+                    return "{\"Ks\":" + ss[0] + ",\"Vs\":" + ss[1] + "}";
                 default:
                     Console.WriteLine($"不支持此类型: {type}");
                     return $"\"{value}\"";
@@ -695,7 +679,7 @@ namespace HunDun
 #endregion
 
 
-        // 根据生成的类，把json转成protobuf
+        // 根据生成的类，把 json 转成 protobuf 二进制
         private static void ExportExcelProtobuf(ConfigType configType, string protoName, string relativeDir)
         {
             string dir = GetProtoDir(configType, relativeDir);
@@ -706,27 +690,34 @@ namespace HunDun
 
             Assembly ass = GetAssembly(configType);
             Type type = ass.GetType($"HunDun.{protoName}Category");
+            Type subType = ass.GetType($"HunDun.{protoName}");
+
+            FieldInfo listField = type.GetField("list", BindingFlags.NonPublic | BindingFlags.Instance);
             IMerge final = Activator.CreateInstance(type) as IMerge;
 
             string p = Path.Combine(string.Format(jsonDir, configType, relativeDir));
             string[] ss = Directory.GetFiles(p, $"{protoName}_*.txt");
             List<string> jsonPaths = ss.ToList();
-            jsonPaths.Add(Path.Combine(string.Format(jsonDir, configType, relativeDir), $"{protoName}.txt"));
+            jsonPaths.Add(Path.Combine(p, $"{protoName}.txt"));
 
             jsonPaths.Sort();
             jsonPaths.Reverse();
             foreach (string jsonPath in jsonPaths)
             {
                 string json = File.ReadAllText(jsonPath);
-                object deserialize = BsonSerializer.Deserialize(json, type);
+                JsonData jsonData = JsonMapper.ToObject(json);
+                object deserialize = Activator.CreateInstance(type);
+                System.Collections.IList list = (System.Collections.IList)listField.GetValue(deserialize);
+                foreach (JsonData item in jsonData["list"])
+                {
+                    list.Add(JsonMapper.ToObject(subType, item.ToJson()));
+                }
                 final.Merge(deserialize);
             }
 
-            object data = final;
             string path = Path.Combine(dir, $"{protoName}Category.bytes");
-            var bytes = Serializer.Serialize(data);
             using FileStream file = File.Create(path);
-            file.Write(bytes);
+            Serializer.NonGeneric.Serialize(file, final);
         }
     }
 }
