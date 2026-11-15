@@ -1,0 +1,48 @@
+{
+  "bundles": [
+    {
+      "builtin": true,
+      "folders": [
+        "res://AssetsPackage/Code/Hotfix",
+        "res://AssetsPackage/UI/UIUpdate"
+      ],
+      "name": "code",
+      "optional": false
+    },
+    {
+      "builtin": true,
+      "folders": [
+        "res://AssetsPackage/Config"
+      ],
+      "name": "config",
+      "optional": false
+    },
+    {
+      "builtin": true,
+      "folders": [
+        "res://AssetsPackage/UI/UICommon",
+        "res://AssetsPackage/UI/UILoading"
+      ],
+      "name": "ui_common",
+      "optional": false
+    },
+    {
+      "builtin": true,
+      "folders": [
+        "res://AssetsPackage/UI/UIMain"
+      ],
+      "name": "ui_main",
+      "optional": true
+    },
+    {
+      "builtin": true,
+      "folders": [
+        "res://AssetsPackage/Scenes/LoginScene"
+      ],
+      "name": "scenes_login",
+      "optional": true
+    }
+  ],
+  "channel": "googleplay",
+  "version": 1794742307
+}

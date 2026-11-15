@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/HunDunBundleEditor/BundleConfigWindow.gd" id="1_bcfg"]
+
+[node name="BundleConfigWindow" type="Window"]
+title = "Bundle 配置"
+script = ExtResource("1_bcfg")

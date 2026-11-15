@@ -1,0 +1,22 @@
+{
+  "_t": "UpdateConfig",
+  "ResList": {
+    "googleplay": {
+      "12": {
+        "_t": "Resver",
+        "Channel": ["all"],
+        "UpdateTailNumber": ["all"],
+        "ForceUpdate": 0
+      }
+    }
+  },
+  "AppList": {
+    "googleplay": {
+      "AppUrl": "",
+      "JumpChannel": "",
+      "AppVer": {
+        "1": {"MaxResVer": 12, "ForceUpdate": 0}
+      }
+    }
+  }
+}

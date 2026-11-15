@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Runtime.Loader;
 using Godot;
 
 namespace HunDun
@@ -43,9 +44,7 @@ namespace HunDun
 
 					try
 					{
-						this.assembly = pdbBytes != null && pdbBytes.Length > 0
-							? Assembly.Load(assBytes, pdbBytes)
-							: Assembly.Load(assBytes);
+						this.assembly = LoadIntoHostContext(assBytes, pdbBytes);
 						Log.Info($"Get Dll Success ! ({Define.HotfixDir}Code.dll)");
 					}
 					catch (Exception e)
@@ -88,6 +87,46 @@ namespace HunDun
 			catch (Exception e)
 			{
 				Log.Error(e);
+			}
+		}
+
+		/// <summary>
+		/// 把热更 DLL 加载到「宿主主程序集所在的 ALC」，而不是 Assembly.Load(byte[]) 的独立 ALC。
+		///
+		/// Godot 4 用 IsolatedComponentLoadContext 加载主程序集(Mono.dll)，其中 GodotSharp 的
+		/// NativeFuncs 已完成 Initialize()。若改用 Assembly.Load(byte[])，热更 DLL 会进入独立的
+		/// "Assembly.Load(byte[], ...)" ALC；该 ALC 无法回退到宿主 ALC，解析 GodotSharp/Mono 时会在
+		/// Default ALC 里重新加载第二份。第二份 GodotSharp 的 NativeFuncs 从未初始化（函数指针全 0），
+		/// 于是任何 StringName 转换都会 AccessViolationException —— 导出包必崩；编辑器内因 Default ALC
+		/// 的 GodotSharp 早已初始化，所以不复现。同时 Mono.dll 也会被加载两份，Define 的静态构造执行两次，
+		/// 恰好构成崩溃栈里 "Define..cctor → DisplayServer..cctor → StringName..ctor" 的形态。
+		///
+		/// 主 ALC 不可卸载，同名程序集也无法重复 LoadFromStream，因此进程内 ReStart 复用已加载的
+		/// Code 程序集；需要加载新版本 Code.dll 时走进程级重启(UpdateRestart)。
+		/// </summary>
+		private static Assembly LoadIntoHostContext(byte[] assBytes, byte[] pdbBytes)
+		{
+			AssemblyLoadContext ctx = AssemblyLoadContext.GetLoadContext(typeof(CodeLoader).Assembly)
+			                          ?? AssemblyLoadContext.Default;
+
+			foreach (Assembly loaded in ctx.Assemblies)
+			{
+				if (loaded.GetName().Name == "Code")
+				{
+					return loaded;
+				}
+			}
+
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream(assBytes))
+			{
+				if (pdbBytes != null && pdbBytes.Length > 0)
+				{
+					using (System.IO.MemoryStream pms = new System.IO.MemoryStream(pdbBytes))
+					{
+						return ctx.LoadFromStream(ms, pms);
+					}
+				}
+				return ctx.LoadFromStream(ms);
 			}
 		}
 

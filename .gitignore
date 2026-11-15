@@ -15,6 +15,8 @@
 /Tools/ExcelExport/ExcelExport/obj
 /Tools/ExcelExport/.idea
 /Tools/ExcelExport/.vs
+/Tools/BuildPack/bin
+/Tools/BuildPack/obj
 /FileServer
 /Bin
 /Excel/Json
@@ -23,3 +25,5 @@
 /Engine/.godot
 /Engine/.idea
 /Engine/Scripts/Mono/.godot
+/HunDun.sln.DotSettings.user
+/Tools/FileServer/*.user

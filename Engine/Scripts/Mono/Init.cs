@@ -42,7 +42,10 @@ namespace HunDun
 
 			Log.ILog = new GodotLogger();
 
-//             await PackageManager.Instance.Init(PlayMode);
+			// 资源热更阶段 0：必须先挂补丁 pck 再加载 Code.dll ——
+			// code bundle 内含热更 DLL 与更新 UI，挂载晚了 Assembly.Load 读到的仍是旧版本。
+			HotfixPackLoader.Apply();
+			
 // #if !UNITY_EDITOR
 //             if(this.CodeMode == CodeMode.BuildIn && !PackageManager.Instance.CdnConfig.BuildHotfixAssembliesAOT)
 //                 this.CodeMode = CodeMode.LoadDll;

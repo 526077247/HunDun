@@ -29,6 +29,10 @@ window/size/viewport_height=768
 
 project/assembly_name="Mono"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/HunDunBundleEditor/plugin.cfg")
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
