@@ -4,7 +4,7 @@ using Godot;
 namespace HunDun
 {
     /// <summary>
-    /// 重启策略扩展点。默认 A = 进程级（对齐 TaoWu game.restart() / location.reload()）。
+    /// 重启策略扩展点。默认 A = 进程级重启（拉起新进程 + 退出当前进程）。
     /// 方案 B（同进程卸载重挂 / 追加挂载）通过替换 UpdateRestart.Handler 实现，
     /// UpdateProcess 链与 UpdateLauncher 都不感知具体实现。
     /// </summary>

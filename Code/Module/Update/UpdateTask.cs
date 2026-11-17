@@ -19,7 +19,7 @@ namespace HunDun
     }
 
     /// <summary>
-    /// 顺序执行 UpdateProcess 链，语义与 TaoWu UpdateTask.process() 一致：
+    /// 顺序执行 UpdateProcess 链：
     /// Over = 继续下一个；Fail/Quit/Restart = 立即终止；跑完返回 Over（进游戏）。
     ///
     /// 本类只负责「流程状态 + 回调分发」，Bundle 的清单/下载/落盘全部委托给宿主层 BundleManager。

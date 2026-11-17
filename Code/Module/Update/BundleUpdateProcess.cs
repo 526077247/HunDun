@@ -25,7 +25,7 @@ namespace HunDun
             ManifestFetch fetch = await BundleManager.FetchManifestAsync(task.MaxVersion);
             if (!fetch.Ok)
             {
-                // 验签失败是不可降级的致命错误；拉取/解析失败按上游语义降级用内置资源。
+                // 验签失败是不可降级的致命错误；拉取/解析失败降级用内置资源。
                 if (fetch.Fatal)
                 {
                     return UpdateRes.Fail;
@@ -51,7 +51,7 @@ namespace HunDun
                 return task.ForceUpdate ? UpdateRes.Quit : UpdateRes.Over;
             }
 
-            // cacheDownload=false：只检查、不下载，直接请求重启由后续按需下载（对齐 TaoWu 注释语义）
+            // cacheDownload=false：只检查、不下载，直接请求重启由后续按需下载。
             if (!cacheDownload || !UpdateSetting.CacheDownload)
             {
                 return task.NeedRestart ? UpdateRes.Restart : UpdateRes.Over;

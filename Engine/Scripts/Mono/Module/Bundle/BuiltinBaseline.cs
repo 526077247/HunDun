@@ -1,14 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Text.Json;
 using Godot;
 
 namespace HunDun
 {
     /// <summary>
+    /// 基线接收结构：强类型接收 builtin_baseline.bytes（大驼峰，字段名一致，无需 JsonNode）。
+    /// B 的值是纯字符串 hash（不同于清单的三元组）。
+    /// </summary>
+    internal sealed class BaselineData
+    {
+        public int BuiltinVersion;
+        public Dictionary<string, string> B = new Dictionary<string, string>(StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// 「一份半」里的那半份：首包内置只读基线。必须含各 bundle 的基线 hash ——
-    /// 挂载与差异计算都靠它判断 builtin=true 的包是否被热更覆盖过（TaoWu fillRemoteBundleInfos 语义）。
+    /// 挂载与差异计算都靠它判断 builtin=true 的包是否被热更覆盖过（fillRemoteBundleInfos 语义）。
     /// 用 .bytes 扩展名是因为现有 include_filter="*.bytes,*.dll,*.pdb" 已覆盖，无需改导出预设。
     /// </summary>
     public sealed class BuiltinBaseline
@@ -21,18 +30,33 @@ namespace HunDun
         public static BuiltinBaseline Parse(string json)
         {
             BuiltinBaseline baseline = new BuiltinBaseline();
-            using (JsonDocument doc = JsonDocument.Parse(json))
+            if (string.IsNullOrWhiteSpace(json))
             {
-                JsonElement root = doc.RootElement;
-                if (root.TryGetProperty("builtinVersion", out JsonElement v))
+                return baseline;
+            }
+
+            BaselineData data;
+            try
+            {
+                data = JsonHelper.FromJson<BaselineData>(json);
+            }
+            catch (Exception)
+            {
+                return baseline;
+            }
+            if (data == null)
+            {
+                return baseline;
+            }
+
+            baseline.BuiltinVersion = data.BuiltinVersion;
+            if (data.B != null)
+            {
+                foreach (KeyValuePair<string, string> kv in data.B)
                 {
-                    int.TryParse(v.ToString(), out baseline.BuiltinVersion);
-                }
-                if (root.TryGetProperty("b", out JsonElement b))
-                {
-                    foreach (JsonProperty prop in b.EnumerateObject())
+                    if (!string.IsNullOrEmpty(kv.Value))
                     {
-                        baseline.B[prop.Name] = prop.Value.ToString();
+                        baseline.B[kv.Key] = kv.Value;
                     }
                 }
             }

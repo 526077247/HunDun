@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
 
 namespace HunDun
 {
-    /// <summary>单个 bundle 在清单里的三元组，对应 CDN 上 b[name] = [hash, builtin, size]。</summary>
+    /// <summary>单个 bundle 在清单里的三元组，对应 CDN 上 B[name] = [hash, builtin, size]。</summary>
     public sealed class BundleInfo
     {
         public string Hash = "";
@@ -13,8 +12,31 @@ namespace HunDun
     }
 
     /// <summary>
+    /// 清单接收结构：强类型接收 {version}.bytes 的 JSON（大驼峰，字段名一致，无需 JsonNode）。
+    /// B 的值是异构三元组 [string, bool, number]，LitJson 无法直接映射成具名对象，
+    /// 故按 Dictionary&lt;string, JsonData&gt; 接收，解析时在 Parse 里转成 BundleInfo。
+    /// </summary>
+    internal sealed class ManifestData
+    {
+        public int V;
+        public Dictionary<string, LitJson.JsonData> B = new Dictionary<string, LitJson.JsonData>();
+        public ManifestExtData Ext = new ManifestExtData();
+        public HashSet<string> Optional = new HashSet<string>(StringComparer.Ordinal);
+    }
+
+    /// <summary>清单 Ext 段：签名/加密预留字段。</summary>
+    internal sealed class ManifestExtData
+    {
+        public string HashAlgo = "sha256";
+        public string Sig = "";
+        public string SigAlgo = "";
+        public string KeyId = "";
+        public Dictionary<string, string> Crypto = new Dictionary<string, string>();
+    }
+
+    /// <summary>
     /// 全量快照清单，对应 CDN 上的 {version}.bytes（纯 JSON，不是 protobuf 配置）。
-    /// b 的三元组 [hash, builtin, size] 严格对齐 TaoWu；ext 承载签名/加密预留字段。
+    /// B 的三元组 [hash, builtin, size]；Ext 承载签名/加密预留字段。
     /// </summary>
     public sealed class VersionManifest
     {
@@ -34,57 +56,89 @@ namespace HunDun
         public static VersionManifest Parse(string json)
         {
             VersionManifest m = new VersionManifest { RawJson = json };
-            using (JsonDocument doc = JsonDocument.Parse(json))
+            if (string.IsNullOrWhiteSpace(json))
             {
-                JsonElement root = doc.RootElement;
-                if (root.TryGetProperty("v", out JsonElement v))
+                return m;
+            }
+
+            ManifestData data;
+            try
+            {
+                data = JsonHelper.FromJson<ManifestData>(json);
+            }
+            catch (Exception)
+            {
+                return m;
+            }
+            if (data == null)
+            {
+                return m;
+            }
+
+            m.V = data.V;
+            if (data.B != null)
+            {
+                foreach (KeyValuePair<string, LitJson.JsonData> kv in data.B)
                 {
-                    int.TryParse(v.ToString(), out m.V);
-                }
-                if (root.TryGetProperty("b", out JsonElement b))
-                {
-                    foreach (JsonProperty prop in b.EnumerateObject())
+                    LitJson.JsonData arr = kv.Value;
+                    if (arr == null || !arr.IsArray || arr.Count < 3)
                     {
-                        JsonElement arr = prop.Value;
-                        if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() < 3)
-                        {
-                            continue;
-                        }
-                        m.B[prop.Name] = new BundleInfo
-                        {
-                            Hash = arr[0].GetString(),
-                            Builtin = arr[1].ValueKind == JsonValueKind.True,
-                            Size = arr[2].GetInt64(),
-                        };
+                        continue;
                     }
-                }
-                if (root.TryGetProperty("optional", out JsonElement opt) && opt.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (JsonElement item in opt.EnumerateArray())
+                    m.B[kv.Key] = new BundleInfo
                     {
-                        m.Optional.Add(item.GetString());
-                    }
+                        Hash = arr[0] != null && arr[0].IsString ? ((string)arr[0] ?? "") : "",
+                        Builtin = arr[1] != null && arr[1].IsBoolean && (bool)arr[1],
+                        Size = ToLong(arr[2]),
+                    };
                 }
-                if (root.TryGetProperty("ext", out JsonElement ext) && ext.ValueKind == JsonValueKind.Object)
+            }
+
+            if (data.Optional != null)
+            {
+                m.Optional = data.Optional;
+            }
+
+            ManifestExtData ext = data.Ext;
+            if (ext != null)
+            {
+                m.HashAlgo = string.IsNullOrEmpty(ext.HashAlgo) ? "sha256" : ext.HashAlgo;
+                m.Sig = ext.Sig ?? "";
+                m.SigAlgo = ext.SigAlgo ?? "";
+                m.KeyId = ext.KeyId ?? "";
+                if (ext.Crypto != null && ext.Crypto.TryGetValue("mode", out string mode)
+                    && !string.IsNullOrEmpty(mode))
                 {
-                    m.HashAlgo = GetString(ext, "hashAlgo", m.HashAlgo);
-                    m.Sig = GetString(ext, "sig", "");
-                    m.SigAlgo = GetString(ext, "sigAlgo", "");
-                    m.KeyId = GetString(ext, "keyId", "");
-                    if (ext.TryGetProperty("crypto", out JsonElement crypto) && crypto.ValueKind == JsonValueKind.Object)
-                    {
-                        m.CryptoMode = GetString(crypto, "mode", "none");
-                    }
+                    m.CryptoMode = mode;
                 }
             }
             return m;
         }
 
-        private static string GetString(JsonElement obj, string name, string fallback)
+        /// <summary>LitJson 把 JSON 数字按大小解析为 IsInt/IsLong/IsDouble，需分类型安全取整型。</summary>
+        internal static long ToLong(LitJson.JsonData v)
         {
-            return obj.TryGetProperty(name, out JsonElement e) && e.ValueKind == JsonValueKind.String
-                ? e.GetString()
-                : fallback;
+            if (v == null)
+            {
+                return 0;
+            }
+            if (v.IsLong)
+            {
+                return (long)v;
+            }
+            if (v.IsInt)
+            {
+                return (int)v;
+            }
+            if (v.IsDouble)
+            {
+                return (long)(double)v;
+            }
+            if (v.IsString && long.TryParse((string)v, out long parsed))
+            {
+                return parsed;
+            }
+            return 0;
         }
     }
 }

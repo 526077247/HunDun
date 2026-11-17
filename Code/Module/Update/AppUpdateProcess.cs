@@ -11,7 +11,7 @@ namespace HunDun
     {
         public override async ETTask<UpdateRes> Process(UpdateTask task)
         {
-            // 对齐 TaoWu AppUpdateProcess：AppList 里出现更高的 AppVer 才需要整包升级。
+            // AppList 里出现更高的 AppVer 才需要整包升级。
             int maxAppVer = ServerConfigManager.Instance.FindMaxUpdateAppVer(task.Channel);
             task.AppUpdateRequired = maxAppVer >= 0 && task.AppVer < maxAppVer;
             if (!task.AppUpdateRequired)

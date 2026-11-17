@@ -170,7 +170,10 @@ namespace HunDun
         // 下载 / 提交 / 回滚
         // ------------------------------------------------------------------
 
-        /// <summary>逐个下载 + 校验；任一失败即整体失败（不提交 active，旧版本继续生效）。</summary>
+        /// <summary>
+        /// 下载队列调度：所有条目进一个队列按大小降序，多个下载槽并发消费（大文件走队首、小文件走队尾）。
+        /// 任一失败即整体失败（不提交 active，旧版本继续生效）。
+        /// </summary>
         public static async ETTask<bool> DownloadAsync(List<BundleDiff> diffs,
             Action<string> onMessage = null, Action<long, long> onProgress = null)
         {
@@ -178,28 +181,8 @@ namespace HunDun
             {
                 return true;
             }
-
-            long total = TotalSize(diffs);
-            long done = 0;
-            onProgress?.Invoke(total, done);
-
-            foreach (BundleDiff diff in diffs)
-            {
-                onMessage?.Invoke($"正在下载 {diff.Name} ...");
-                bool ok = false;
-                for (int retry = 0; retry < BundleSetting.MaxRetry && !ok; retry++)
-                {
-                    ok = await BundleDownloader.DownloadBundle(BundleCdn.GetBundleUrl(diff.Hash), diff.Hash);
-                }
-                if (!ok)
-                {
-                    Log.Error($"bundle 下载失败: {diff.Name} ({diff.Hash})");
-                    return false;
-                }
-                done += diff.Size;
-                onProgress?.Invoke(total, done);
-            }
-            return true;
+            BundleDownloadQueue queue = new BundleDownloadQueue();
+            return await queue.Run(diffs, onMessage, onProgress);
         }
 
         /// <summary>全部校验通过后才原子替换 active.json；失败则本次更新不生效。</summary>

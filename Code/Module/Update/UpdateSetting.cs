@@ -13,7 +13,7 @@ namespace HunDun
         /// </summary>
         public static bool Enabled = System.Environment.GetEnvironmentVariable("HUNDUN_UPDATE_ENABLED") == "1";
 
-        /// <summary>BundleUpdateProcess(cacheDownload) 的参数，对齐 TaoWu。</summary>
+        /// <summary>BundleUpdateProcess(cacheDownload) 的参数。</summary>
         public static bool CacheDownload = true;
     }
 }

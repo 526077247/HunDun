@@ -1,50 +1,90 @@
 using System;
-using System.IO;
-using System.Threading.Tasks;
 using Godot;
 
 namespace HunDun
 {
     /// <summary>
-    /// Godot 没有 Cocos assetManager.loadBundle 的自动下载缓存，这里自己实现。
-    /// 用 System.Net.Http + 主线程轮询（TimerManager.WaitAsync）桥到 ETTask，
-    /// 避免 Task.ContinueWith 把 UI 回调切到线程池线程。
-    /// Web 平台若将来启用 C# 导出，需把这里换成 Godot HttpRequest 节点。
+    /// 下载层。全平台走 Godot HttpRequest 节点，网络与协程均使用引擎自带设施，
+    /// 不引入 .NET 网络库与多线程库（避免回调切到非主线程）。
+    ///
+    /// HttpRequest 挂在 SceneTree 上由引擎驱动，用事件写状态 + 主线程轮询桥回 ETTask；
+    /// 落盘统一用 Godot FileAccess 写 user:// 虚拟路径，与挂载用的绝对路径指向同一文件。
     /// </summary>
     public static class BundleDownloader
     {
-        // 必须写全名：Godot 命名空间里也有 HttpClient（Godot.HTTPClient 的 C# 绑定）
-        private static readonly System.Net.Http.HttpClient Client = new System.Net.Http.HttpClient
+        private sealed class RequestState
         {
-            Timeout = TimeSpan.FromSeconds(BundleSetting.TimeoutSeconds)
-        };
+            public bool Done;
+            public long Result;
+            public long Code;
+            public byte[] Body;
+        }
 
-        /// <summary>拉字节（清单 / 更新列表都用它）；失败返回 null，由调用方决定降级还是致命。</summary>
+        /// <summary>拉字节（清单 / 更新列表 / bundle 都用它）；失败返回 null。</summary>
         public static async ETTask<byte[]> GetBytes(string url)
         {
             if (string.IsNullOrEmpty(url))
             {
                 return null;
             }
+
+            SceneTree tree = Engine.GetMainLoop() as SceneTree;
+            if (tree == null || tree.Root == null)
+            {
+                Log.Error("[BundleDownloader] 无法获取 SceneTree，HttpRequest 不可用");
+                return null;
+            }
+
+            Node holder = new Node();
+            tree.Root.AddChild(holder);
+            HttpRequest req = new HttpRequest();
+            holder.AddChild(req);
+            req.Timeout = BundleSetting.TimeoutSeconds;
+
+            RequestState state = new RequestState();
+            req.RequestCompleted += (long result, long code, string[] headers, byte[] body) =>
+            {
+                state.Result = result;
+                state.Code = code;
+                state.Body = body;
+                state.Done = true;
+            };
+
             try
             {
-                Task<byte[]> pending = Client.GetByteArrayAsync(url);
-                while (!pending.IsCompleted)
+                Error err = req.Request(url);
+                if (err != Error.Ok)
+                {
+                    Log.Warning($"HttpRequest 启动失败 {url}: code={(int)err}");
+                    return null;
+                }
+
+                DateTime deadline = DateTime.UtcNow.AddSeconds(BundleSetting.TimeoutSeconds + 5);
+                while (!state.Done && DateTime.UtcNow < deadline)
                 {
                     await TimerManager.Instance.WaitAsync(1);
                 }
-                if (pending.IsFaulted || pending.IsCanceled)
+                if (!state.Done)
                 {
-                    Exception inner = pending.Exception?.GetBaseException();
-                    Log.Warning($"HTTP 失败 {url}: {inner?.Message}");
+                    Log.Warning($"HttpRequest 超时 {url}");
                     return null;
                 }
-                return pending.Result;
+                if (state.Result != (long)HttpRequest.Result.Success || state.Code < 200 || state.Code >= 300)
+                {
+                    Log.Warning($"HttpRequest 失败 {url}: result={state.Result} code={state.Code}");
+                    return null;
+                }
+                return state.Body;
             }
             catch (Exception e)
             {
-                Log.Warning($"HTTP 异常 {url}: {e.Message}");
+                Log.Warning($"HttpRequest 异常 {url}: {e.Message}");
                 return null;
+            }
+            finally
+            {
+                // 延迟释放，确保信号回调已完全返回。
+                holder.QueueFree();
             }
         }
 
@@ -57,15 +97,17 @@ namespace HunDun
             }
 
             BundleState.EnsureDir();
-            string abs = BundleState.GetPackAbsolute(hash);
-            if (File.Exists(abs))
+            string path = BundleState.GetPackPath(hash);
+            byte[] existing = ReadFile(path);
+            if (existing != null && existing.Length > 0)
             {
                 // 内容寻址：本地已有且 hash 一致即复用，不重复下载
-                if (BundleServices.Hash.Compute(File.ReadAllBytes(abs)) == hash)
+                if (string.Equals(BundleServices.Hash.Compute(existing), hash, StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }
                 Log.Warning($"本地 pck 校验失败，重新下载: {hash}");
+                DeleteFile(path);
             }
 
             byte[] data = await GetBytes(url);
@@ -83,15 +125,70 @@ namespace HunDun
 
             try
             {
-                File.WriteAllBytes(abs, data);
+                if (!WriteFile(path, data))
+                {
+                    return false;
+                }
                 // 默认 Identity；启用加密/压缩时由宿主实现解密到可挂载的明文 pck
-                BundleServices.Transform.Prepare(abs);
+                BundleServices.Transform.Prepare(BundleState.GetPackAbsolute(hash));
                 return true;
             }
             catch (Exception e)
             {
                 Log.Error($"bundle 落盘失败 {hash}: {e.Message}");
                 return false;
+            }
+        }
+
+        private static byte[] ReadFile(string path)
+        {
+            if (!FileAccess.FileExists(path))
+            {
+                return null;
+            }
+            try
+            {
+                return FileAccess.GetFileAsBytes(path);
+            }
+            catch (Exception e)
+            {
+                Log.Warning($"读取失败 {path}: {e.Message}");
+                return null;
+            }
+        }
+
+        private static bool WriteFile(string path, byte[] data)
+        {
+            try
+            {
+                FileAccess f = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+                if (f == null)
+                {
+                    Log.Error($"打开文件失败 {path}: code={(int)FileAccess.GetOpenError()}");
+                    return false;
+                }
+                f.StoreBuffer(data);
+                f.Close();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Error($"写入失败 {path}: {e.Message}");
+                return false;
+            }
+        }
+
+        private static void DeleteFile(string path)
+        {
+            if (!FileAccess.FileExists(path))
+            {
+                return;
+            }
+            string dir = path.Substring(0, path.LastIndexOf('/') + 1);
+            DirAccess da = DirAccess.Open(dir);
+            if (da != null)
+            {
+                da.Remove(path.Substring(dir.Length));
             }
         }
     }

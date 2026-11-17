@@ -33,7 +33,11 @@ namespace HunDun
         public static string FallbackRoot = "";
 
         public static int MaxRetry = 3;
-        public static int MaxConcurrent = 10;
+
+        /// <summary>下载队列的槽位：1 个大文件槽（队首取最大）+ 4 个小文件槽（队尾取最小）= 最多 5 个并发。</summary>
+        public static int BigSlotCount = 1;
+        public static int SmallSlotCount = 4;
+
         public static double TimeoutSeconds = 8;
 
         /// <summary>user:// 路径转 BCL 绝对路径（LoadResourcePack / File.Move 都要绝对路径）。</summary>

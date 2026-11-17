@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using HunDun.BundleEditor;
 
@@ -378,12 +380,15 @@ namespace HunDun.BuildPack
                 lock (outSb) { stdout = outSb.ToString(); }
                 lock (errSb) { stderr = errSb.ToString(); }
 
-                bool packOk = File.Exists(outputPck) && new FileInfo(outputPck).Length > 0;
+                // pck 落盘且 GDPC 魔数正确 = savepack 完成的物理证据。
+                // 不依赖 stdout 的 "[ DONE ] savepack"：Kill 进程后异步输出回调可能丢失尾部缓冲，
+                // 导致明明 pck 已完整生成却误判失败（本项目 Godot 导出后不自行退出是已知行为）。
+                bool packOk = IsCompletePck(outputPck);
                 if (!exited)
                 {
-                    if (!packOk || !stdout.Contains("[ DONE ] savepack"))
+                    if (!packOk)
                     {
-                        throw new TimeoutException($"导出 {name} 超时且未确认 savepack 完成\n{stdout}\n{stderr}");
+                        throw new TimeoutException($"导出 {name} 超时且未生成完整 pck\n{stdout}\n{stderr}");
                     }
                     Console.WriteLine($"[BuildPack] 警告：{name} 的 godot 未自行退出，已强制结束；pck 已完整生成。");
                 }
@@ -401,6 +406,33 @@ namespace HunDun.BuildPack
             if (!File.Exists(outputPck) || new FileInfo(outputPck).Length == 0)
             {
                 throw new FileNotFoundException("导出未产生有效 pck", outputPck);
+            }
+        }
+
+        /// <summary>
+        /// 轻量校验 pck 落盘完整：非空 + GDPC 魔数 + 长度够写 v4 头。
+        /// 用于导出超时判定——进程不退出时 stdout 尾部缓冲可能丢失，pck 文件才是可靠证据。
+        /// </summary>
+        private static bool IsCompletePck(string path)
+        {
+            try
+            {
+                FileInfo fi = new FileInfo(path);
+                if (!fi.Exists || fi.Length < 0x28)
+                {
+                    return false;
+                }
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    byte[] head = new byte[4];
+                    int n = fs.Read(head, 0, 4);
+                    return n == 4 && head[0] == (byte)'G' && head[1] == (byte)'D'
+                           && head[2] == (byte)'P' && head[3] == (byte)'C';
+                }
+            }
+            catch
+            {
+                return false;
             }
         }
 
@@ -622,59 +654,141 @@ namespace HunDun.BuildPack
                    || path.EndsWith("icon.svg", StringComparison.Ordinal);
         }
 
-        private static string BuildManifest(BundleConfigDoc doc, List<BundlePlan> plans)
+        // 构建工具不受运行时基础库限制：JSON 用 System.Text.Json 强类型写出。
+        // 字段名用 JsonPropertyName 精确锁定，与运行时 DTO（Big CamelCase）逐字一致。
+        private static readonly JsonSerializerOptions JsonWriteOptions = new JsonSerializerOptions
         {
-            List<string> entries = new List<string>();
-            foreach (BundlePlan p in plans)
-            {
-                // 三元组 [hash, builtin, size] 严格对齐 TaoWu 的 b 字典
-                entries.Add($"    \"{p.Def.Name}\": [\"{p.Hash}\", {p.Def.Builtin.ToString().ToLowerInvariant()}, {p.Size}]");
-            }
-            string optional = string.Join(", ", plans.Where(x => x.Def.Optional).Select(x => "\"" + x.Def.Name + "\""));
-            return "{\n" +
-                   $"  \"v\": {doc.Version},\n" +
-                   "  \"b\": {\n" + string.Join(",\n", entries) + "\n  },\n" +
-                   "  \"ext\": {\"hashAlgo\": \"sha256\", \"sig\": \"\", \"sigAlgo\": \"\", \"keyId\": \"\", \"crypto\": {\"mode\": \"none\"}},\n" +
-                   $"  \"optional\": [{optional}]\n" +
-                   "}\n";
+            WriteIndented = true,
+            DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+        };
+
+        /// <summary>{v}.bytes 清单：B 值写成 [hash, builtin, size] 异构三元组。</summary>
+        private sealed class ManifestJson
+        {
+            [JsonPropertyName("V")] public int V { get; set; }
+            [JsonPropertyName("B")] public Dictionary<string, object[]> B { get; set; }
+            [JsonPropertyName("Ext")] public ManifestExtJson Ext { get; set; }
+            [JsonPropertyName("Optional")] public List<string> Optional { get; set; }
         }
 
-        /// <summary>半份：必须含各 bundle 的基线 hash，TaoWu fillRemoteBundleInfos 靠它判断 builtin 包是否被热更。</summary>
+        private sealed class ManifestExtJson
+        {
+            [JsonPropertyName("HashAlgo")] public string HashAlgo { get; set; }
+            [JsonPropertyName("Sig")] public string Sig { get; set; }
+            [JsonPropertyName("SigAlgo")] public string SigAlgo { get; set; }
+            [JsonPropertyName("KeyId")] public string KeyId { get; set; }
+            [JsonPropertyName("Crypto")] public Dictionary<string, string> Crypto { get; set; }
+        }
+
+        /// <summary>builtin_baseline.bytes 首包内置半份清单。</summary>
+        private sealed class BaselineJson
+        {
+            [JsonPropertyName("BuiltinVersion")] public int BuiltinVersion { get; set; }
+            [JsonPropertyName("B")] public Dictionary<string, string> B { get; set; }
+        }
+
+        /// <summary>update_{platform}.list：保留 _t 字段标记，AppVer 的 key 为字符串形式的 App 版本。</summary>
+        private sealed class UpdateListJson
+        {
+            [JsonPropertyName("_t")] public string T { get; set; }
+            [JsonPropertyName("ResList")] public Dictionary<string, Dictionary<string, ResverJson>> ResList { get; set; }
+            [JsonPropertyName("AppList")] public Dictionary<string, AppChannelJson> AppList { get; set; }
+        }
+
+        private sealed class ResverJson
+        {
+            [JsonPropertyName("_t")] public string T { get; set; }
+            [JsonPropertyName("Channel")] public List<string> Channel { get; set; }
+            [JsonPropertyName("UpdateTailNumber")] public List<string> UpdateTailNumber { get; set; }
+            [JsonPropertyName("ForceUpdate")] public int ForceUpdate { get; set; }
+        }
+
+        private sealed class AppChannelJson
+        {
+            [JsonPropertyName("AppUrl")] public string AppUrl { get; set; }
+            [JsonPropertyName("JumpChannel")] public string JumpChannel { get; set; }
+            [JsonPropertyName("AppVer")] public Dictionary<string, AppVerJson> AppVer { get; set; }
+        }
+
+        private sealed class AppVerJson
+        {
+            [JsonPropertyName("MaxResVer")] public int MaxResVer { get; set; }
+            [JsonPropertyName("ForceUpdate")] public int ForceUpdate { get; set; }
+        }
+
+        private static string BuildManifest(BundleConfigDoc doc, List<BundlePlan> plans)
+        {
+            Dictionary<string, object[]> b = new Dictionary<string, object[]>(StringComparer.Ordinal);
+            foreach (BundlePlan p in plans)
+            {
+                // 三元组 [hash, builtin, size] 对应清单的 B 字典
+                b[p.Def.Name] = new object[] { p.Hash, p.Def.Builtin, p.Size };
+            }
+            ManifestJson manifest = new ManifestJson
+            {
+                V = doc.Version,
+                B = b,
+                Ext = new ManifestExtJson
+                {
+                    HashAlgo = "sha256",
+                    Sig = "",
+                    SigAlgo = "",
+                    KeyId = "",
+                    Crypto = new Dictionary<string, string>(StringComparer.Ordinal) { { "mode", "none" } },
+                },
+                Optional = plans.Where(x => x.Def.Optional).Select(x => x.Def.Name).ToList(),
+            };
+            return JsonSerializer.Serialize(manifest, JsonWriteOptions);
+        }
+
+        /// <summary>半份：必须含各 bundle 的基线 hash，差异计算靠它判断 builtin 包是否被热更。</summary>
         private static string BuildBaseline(BundleConfigDoc doc, List<BundlePlan> plans)
         {
-            List<string> entries = plans.Select(p => $"    \"{p.Def.Name}\": \"{p.Hash}\"").ToList();
-            return "{\n" +
-                   $"  \"builtinVersion\": {doc.Version},\n" +
-                   "  \"b\": {\n" + string.Join(",\n", entries) + "\n  }\n" +
-                   "}\n";
+            Dictionary<string, string> b = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (BundlePlan p in plans)
+            {
+                b[p.Def.Name] = p.Hash;
+            }
+            BaselineJson baseline = new BaselineJson
+            {
+                BuiltinVersion = doc.Version,
+                B = b,
+            };
+            return JsonSerializer.Serialize(baseline, JsonWriteOptions);
         }
 
         private static string BuildUpdateList(BundleConfigDoc doc)
         {
-            // 保留 _t 字段以对齐上游三项目的 update_{platform}.list 格式
-            // ResList 的 key 是资源版本；AppList 的 key 是 App 版本（上游 AppUpdateProcess 语义）。
-            return "{\n" +
-                   "  \"_t\": \"UpdateConfig\",\n" +
-                   "  \"ResList\": {\n" +
-                   $"    \"{doc.Channel}\": {{\n" +
-                   $"      \"{doc.Version}\": {{\n" +
-                   "        \"_t\": \"Resver\",\n" +
-                   "        \"Channel\": [\"all\"],\n" +
-                   "        \"UpdateTailNumber\": [\"all\"],\n" +
-                   "        \"ForceUpdate\": 0\n" +
-                   "      }\n" +
-                   "    }\n" +
-                   "  },\n" +
-                   "  \"AppList\": {\n" +
-                   $"    \"{doc.Channel}\": {{\n" +
-                   "      \"AppUrl\": \"\",\n" +
-                   "      \"JumpChannel\": \"\",\n" +
-                   "      \"AppVer\": {\n" +
-                   $"        \"1\": {{\"MaxResVer\": {doc.Version}, \"ForceUpdate\": 0}}\n" +
-                   "      }\n" +
-                   "    }\n" +
-                   "  }\n" +
-                   "}\n";
+            // ResList 的 key 是资源版本；AppList 的 key 是 App 版本。
+            ResverJson resver = new ResverJson
+            {
+                T = "Resver",
+                Channel = new List<string> { "all" },
+                UpdateTailNumber = new List<string> { "all" },
+                ForceUpdate = 0,
+            };
+            AppChannelJson appChannel = new AppChannelJson
+            {
+                AppUrl = "",
+                JumpChannel = "",
+                AppVer = new Dictionary<string, AppVerJson>(StringComparer.Ordinal)
+                {
+                    { "1", new AppVerJson { MaxResVer = doc.Version, ForceUpdate = 0 } },
+                },
+            };
+            UpdateListJson list = new UpdateListJson
+            {
+                T = "UpdateConfig",
+                ResList = new Dictionary<string, Dictionary<string, ResverJson>>(StringComparer.Ordinal)
+                {
+                    { doc.Channel, new Dictionary<string, ResverJson>(StringComparer.Ordinal) { { doc.Version.ToString(), resver } } },
+                },
+                AppList = new Dictionary<string, AppChannelJson>(StringComparer.Ordinal)
+                {
+                    { doc.Channel, appChannel },
+                },
+            };
+            return JsonSerializer.Serialize(list, JsonWriteOptions);
         }
 
         private static string BuildReport(BundleConfigDoc doc, List<BundlePlan> plans, Options opt, bool exported)

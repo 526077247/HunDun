@@ -6,7 +6,7 @@ using ProtoBuf.Meta;
 namespace HunDun
 {
     /// <summary>
-    /// 配置二进制序列化入口。与上游 GenshinGamePlay 一致，使用 protobuf-net 的 RuntimeTypeModel。
+    /// 配置二进制序列化入口，使用 protobuf-net 的 RuntimeTypeModel。
     /// 绑定注册放在静态构造中，保证懒加载首次反序列化之前代理类型已就绪。
     /// </summary>
     public static class ProtobufHelper

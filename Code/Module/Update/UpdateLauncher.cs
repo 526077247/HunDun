@@ -4,8 +4,8 @@ using Godot;
 namespace HunDun
 {
     /// <summary>
-    /// 阶段 1 入口：打开更新 UI → 跑 UpdateTask 三流程链 → 关 UI → 分派终态。
-    /// 与 TaoWu UIUpdateView.startCheckUpdate() 的位置一致（进游戏场景之前）。
+    /// 阶段 1 入口：打开更新 UI → 跑 UpdateTask 三流程链 → 关 UI → 分派终态
+    /// （在进游戏场景之前执行）。
     /// </summary>
     public static class UpdateLauncher
     {

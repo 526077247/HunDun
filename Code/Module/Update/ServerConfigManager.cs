@@ -1,28 +1,34 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 
 namespace HunDun
 {
     // 平台 / 渠道 / CDN URL 拼装已上移到宿主层 Bundle 框架：Engine/Scripts/Mono/Module/Bundle/BundleCdn.cs。
     // 本文件只保留 Update 流程的业务决策（update list 数据模型 + 版本/灰度/强更判定）。
 
+    /// <summary>
+    /// update_{platform}.list 的资源版本项。
+    /// MaxResVer 既用于 ResList（本项资源版本），也用于 AppList.AppVer 的 value
+    /// （该 App 版本允许的最大资源版本），故同一模型复用。
+    /// </summary>
     public sealed class ResverInfo
     {
         public List<string> Channel = new List<string>();
         public List<string> UpdateTailNumber = new List<string>();
         public int ForceUpdate;
+        public int MaxResVer;
     }
 
     public sealed class AppChannelInfo
     {
         public string JumpChannel = "";
         public string AppUrl = "";
-        public Dictionary<int, int> AppVer = new Dictionary<int, int>();
+        /// <summary>value 是 Resver 对象（含 MaxResVer），不是裸 int。</summary>
+        public Dictionary<int, ResverInfo> AppVer = new Dictionary<int, ResverInfo>();
     }
 
-    /// <summary>update_{platform}.list 的数据模型，字段名与上游一致（_t 会被忽略）。</summary>
+    /// <summary>update_{platform}.list 的数据模型。</summary>
     public sealed class UpdateListConfig
     {
         public Dictionary<string, Dictionary<int, ResverInfo>> ResList =
@@ -30,92 +36,39 @@ namespace HunDun
         public Dictionary<string, AppChannelInfo> AppList =
             new Dictionary<string, AppChannelInfo>(StringComparer.Ordinal);
 
-        public static UpdateListConfig Parse(string json)
+        static UpdateListConfig()
         {
-            UpdateListConfig cfg = new UpdateListConfig();
-            using (JsonDocument doc = JsonDocument.Parse(json))
-            {
-                JsonElement root = doc.RootElement;
-                if (root.TryGetProperty("ResList", out JsonElement resList) && resList.ValueKind == JsonValueKind.Object)
-                {
-                    foreach (JsonProperty channel in resList.EnumerateObject())
-                    {
-                        Dictionary<int, ResverInfo> map = new Dictionary<int, ResverInfo>();
-                        foreach (JsonProperty ver in channel.Value.EnumerateObject())
-                        {
-                            if (!int.TryParse(ver.Name, out int v))
-                            {
-                                continue;
-                            }
-                            ResverInfo info = new ResverInfo();
-                            info.Channel = ReadStringArray(ver.Value, "Channel");
-                            info.UpdateTailNumber = ReadStringArray(ver.Value, "UpdateTailNumber");
-                            if (ver.Value.TryGetProperty("ForceUpdate", out JsonElement fu))
-                            {
-                                int.TryParse(fu.ToString(), out info.ForceUpdate);
-                            }
-                            map[v] = info;
-                        }
-                        cfg.ResList[channel.Name] = map;
-                    }
-                }
-
-                if (root.TryGetProperty("AppList", out JsonElement appList) && appList.ValueKind == JsonValueKind.Object)
-                {
-                    foreach (JsonProperty channel in appList.EnumerateObject())
-                    {
-                        AppChannelInfo info = new AppChannelInfo();
-                        if (channel.Value.TryGetProperty("JumpChannel", out JsonElement jump) &&
-                            jump.ValueKind == JsonValueKind.String)
-                        {
-                            info.JumpChannel = jump.GetString();
-                        }
-                        if (channel.Value.TryGetProperty("AppUrl", out JsonElement url) &&
-                            url.ValueKind == JsonValueKind.String)
-                        {
-                            info.AppUrl = url.GetString();
-                        }
-                        if (channel.Value.TryGetProperty("AppVer", out JsonElement appVer) &&
-                            appVer.ValueKind == JsonValueKind.Object)
-                        {
-                            foreach (JsonProperty kv in appVer.EnumerateObject())
-                            {
-                                if (!int.TryParse(kv.Name, out int a))
-                                {
-                                    continue;
-                                }
-                                int max = 0;
-                                if (kv.Value.TryGetProperty("MaxResVer", out JsonElement m))
-                                {
-                                    int.TryParse(m.ToString(), out max);
-                                }
-                                info.AppVer[a] = max;
-                            }
-                        }
-                        cfg.AppList[channel.Name] = info;
-                    }
-                }
-            }
-            return cfg;
+            // LitJson fork 会解释 _t 多态标记：清单用短名
+            // "UpdateConfig"/"Resver"，需注册到实际类型，否则 FromJson 抛「丢失类型」。
+            // 与清单序列化格式保持一致，不改 CDN 产物。
+            LitJson.JsonMapper.RedirectType("UpdateConfig", typeof(UpdateListConfig));
+            LitJson.JsonMapper.RedirectType("Resver", typeof(ResverInfo));
         }
 
-        private static List<string> ReadStringArray(JsonElement obj, string name)
+        /// <summary>强类型解析：JsonHelper.FromJson&lt;T&gt;。</summary>
+        public static UpdateListConfig Parse(string json)
         {
-            List<string> result = new List<string>();
-            if (obj.TryGetProperty(name, out JsonElement arr) && arr.ValueKind == JsonValueKind.Array)
+            UpdateListConfig cfg = JsonHelper.FromJson<UpdateListConfig>(json);
+            if (cfg == null)
             {
-                foreach (JsonElement item in arr.EnumerateArray())
-                {
-                    result.Add(item.ToString());
-                }
+                return null;
             }
-            return result;
+            // LitJson 把空 JSON 对象 {} 映射成 null（如 android 清单的 "AppList": {}），
+            // 而版本决策代码按「非 null 的空集合」使用；这里兜底，与旧手工解析语义一致。
+            if (cfg.ResList == null)
+            {
+                cfg.ResList = new Dictionary<string, Dictionary<int, ResverInfo>>(StringComparer.Ordinal);
+            }
+            if (cfg.AppList == null)
+            {
+                cfg.AppList = new Dictionary<string, AppChannelInfo>(StringComparer.Ordinal);
+            }
+            return cfg;
         }
     }
 
     /// <summary>
-    /// 版本决策，逐行对齐 TaoWu ServerConfigManager.findMaxUpdateResVer /
-    /// findMaxUpdateResVerThisAppVer：渠道灰度 + 账号尾号灰度 + AppVer→MaxResVer 限制。
+    /// 版本决策：渠道灰度 + 账号尾号灰度 + AppVer→MaxResVer 限制。
     /// </summary>
     public class ServerConfigManager: IManager
     {
@@ -200,10 +153,10 @@ namespace HunDun
             {
                 data = jumped;
             }
-            return data.AppVer.TryGetValue(appVer, out int max) ? max : 0;
+            return data.AppVer.TryGetValue(appVer, out ResverInfo resver) ? resver.MaxResVer : 0;
         }
 
-        /// <summary>对齐上游 findMaxUpdateAppVer：AppList 中最大的 AppVer，用于判定是否需要整包升级。</summary>
+        /// <summary>AppList 中最大的 AppVer，用于判定是否需要整包升级。</summary>
         public int FindMaxUpdateAppVer(string channel)
         {
             if (UpdateList == null || !UpdateList.AppList.TryGetValue(channel, out AppChannelInfo data))
