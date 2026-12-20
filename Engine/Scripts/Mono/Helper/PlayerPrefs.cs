@@ -10,16 +10,39 @@ namespace HunDun
         static PlayerPrefs()
         {
             _config = new ConfigFile();
-            Error err = _config.Load(_path);
-            if (err != Error.Ok)
+            try
             {
-                GD.Print("未找到配置文件，将创建新文件");
+                Error err = _config.Load(_path);
+                if (err != Error.Ok)
+                {
+                    Log.Info("未找到配置文件，将创建新文件");
+                }
+            }
+            catch (System.Exception e)
+            {
+                Log.Info("[PlayerPrefs] Load 失败，使用空配置: " + e.GetType().Name);
             }
         }
 
         public static void Save()
         {
-            _config.Save(_path);
+            try { _config.Save(_path); }
+            catch (System.Exception e) { Log.Info("[PlayerPrefs] Save 失败: " + e.GetType().Name); }
+        }
+
+        private static Variant Get(string key, Variant fallback)
+        {
+            try
+            {
+                if (_config != null && _config.HasSectionKey("Settings", key))
+                {
+                    return _config.GetValue("Settings", key);
+                }
+            }
+            catch (System.Exception)
+            {
+            }
+            return fallback;
         }
 
         public static void SetInt(string key, int value)
@@ -30,12 +53,7 @@ namespace HunDun
 
         public static int GetInt(string key, int defaultValue = 0)
         {
-            if (_config.HasSectionKey("Settings", key))
-            {
-                return (int) _config.GetValue("Settings", key);
-            }
-
-            return defaultValue;
+            return Get(key, defaultValue).AsInt32();
         }
 
         public static void SetFloat(string key, float value)
@@ -46,12 +64,7 @@ namespace HunDun
 
         public static float GetFloat(string key, float defaultValue = 0f)
         {
-            if (_config.HasSectionKey("Settings", key))
-            {
-                return (float) _config.GetValue("Settings", key);
-            }
-
-            return defaultValue;
+            return Get(key, defaultValue).AsSingle();
         }
 
         public static void SetString(string key, string value)
@@ -62,12 +75,7 @@ namespace HunDun
 
         public static string GetString(string key, string defaultValue = "")
         {
-            if (_config.HasSectionKey("Settings", key))
-            {
-                return (string) _config.GetValue("Settings", key);
-            }
-
-            return defaultValue;
+            return Get(key, defaultValue).AsString();
         }
 
         public static void SetBool(string key, bool value)
@@ -78,17 +86,13 @@ namespace HunDun
 
         public static bool GetBool(string key, bool defaultValue = false)
         {
-            if (_config.HasSectionKey("Settings", key))
-            {
-                return (bool) _config.GetValue("Settings", key);
-            }
-
-            return defaultValue;
+            return Get(key, defaultValue).AsBool();
         }
 
         public static bool HasKey(string key)
         {
-            return _config.HasSectionKey("Settings", key);
+            try { return _config != null && _config.HasSectionKey("Settings", key); }
+            catch (System.Exception) { return false; }
         }
 
         public static void DeleteKey(string key)

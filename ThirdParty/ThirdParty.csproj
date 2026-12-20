@@ -7,7 +7,6 @@
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup>
-    <!-- Nino 已退役，改用上游 protobuf-net 源码；屏蔽其过时 API 警告 -->
     <NoWarn>$(NoWarn);CS0618;CS0612;CS0672;CS1591;SYSLIB0011;SYSLIB0012</NoWarn>
   </PropertyGroup>
 </Project>

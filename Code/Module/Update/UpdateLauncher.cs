@@ -1,4 +1,3 @@
-using System;
 using Godot;
 
 namespace HunDun
@@ -20,7 +19,6 @@ namespace HunDun
             }
 
             Log.Info("[Update] 更新 UI 已打开");
-            bool autoConfirm = System.Environment.GetEnvironmentVariable("HUNDUN_UPDATE_AUTO_CONFIRM") == "1";
 
             UpdateTask task = new UpdateTask();
             task.Init(
@@ -37,12 +35,6 @@ namespace HunDun
                 message =>
                 {
                     Log.Info("[Update] confirm: " + message);
-                    if (autoConfirm)
-                    {
-                        ETTask<bool> done = ETTask<bool>.Create(true);
-                        done.SetResult(true);
-                        return done;
-                    }
                     return view.ShowConfirm(message);
                 },
                 new SetUpdateListProcess(),

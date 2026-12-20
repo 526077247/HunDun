@@ -165,7 +165,7 @@ namespace HunDun.BuildPack
                 });
             }
 
-            // 删 order 后的核心断言：包间路径集合必须两两不相交（含引擎自动写入的同名文件由 P3 实测）
+            // 核心断言：包间路径集合必须两两不相交（含引擎自动写入的同名文件）
             AssertDisjoint(plans);
 
             string presetsPath = Path.Combine(opt.Project, "export_presets.cfg");

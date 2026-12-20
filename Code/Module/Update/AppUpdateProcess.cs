@@ -4,7 +4,7 @@ using Godot;
 namespace HunDun
 {
     /// <summary>
-    /// 整包升级：跳商店/安装链接并退出。P4 接具体渠道 URL。
+    /// 整包升级：跳商店/安装链接并退出，具体渠道 URL 由服务端下发。
     /// 不涉及资源包搬运，属于纯 Update 流程。
     /// </summary>
     public sealed class AppUpdateProcess : UpdateProcess
